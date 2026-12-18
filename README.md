@@ -14,9 +14,9 @@
 
 Windows 版采用轻量原生宿主与系统 WebView2；软件与主题资源独立更新，GitHub Releases 提供下载，个人花园只保存在本机。未来更多主题使用同一安装入口。
 
-## 下载窗外 Mac 0.1.16 自动更新预览版
+## 下载窗外 Mac 0.1.19 自动更新预览版
 
-[下载 Mac 通用安装包（DMG）](https://github.com/qshanx/wildflower-desktop/releases/download/mac-free-0.1.16-204/WildflowerDesktop-mac-free-0.1.16-204.dmg) · macOS 14 及以上，支持 Apple 芯片和 Intel。
+[下载 Mac 通用安装包（DMG）](https://github.com/qshanx/wildflower-desktop/releases/download/mac-free-0.1.19-208/WildflowerDesktop-mac-free-0.1.19-208.dmg) · macOS 14 及以上，支持 Apple 芯片和 Intel。
 
 打开 DMG，把「窗外」拖进「应用程序」。此预览版仅有临时签名，未经 Apple 公证，系统可能阻止打开。0.1.13 及更早的预览版需先退出旧版并手动安装此版。此版本默认每 6 小时检查并下载预览更新，退出时安装。可在菜单栏的叶子图标中手动检查或关闭自动更新。
 

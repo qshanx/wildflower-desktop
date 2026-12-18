@@ -21,6 +21,16 @@ public class W{
  [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h,StringBuilder b,int n);
  [DllImport("user32.dll")] public static extern void keybd_event(byte vk,byte scan,uint flags,UIntPtr extra);
  public static void Desktop(){keybd_event(91,0,0,UIntPtr.Zero);keybd_event(68,0,0,UIntPtr.Zero);keybd_event(68,0,2,UIntPtr.Zero);keybd_event(91,0,2,UIntPtr.Zero);}
+ [DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr h,uint flags);
+ public static string Identify(){
+ Pt pt; GetCursorPos(out pt);
+ var window=WindowFromPoint(pt);
+ int id;GetWindowThreadProcessId(window,out id);
+ string name=System.Diagnostics.Process.GetProcessById(id).ProcessName;
+ if(name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
+ ShowWindow(GetAncestor(window,2),6);}
+ return name;
+ }
  public static string Info(){Pt p;if(!GetCursorPos(out p))return "cursor unavailable";var b=new StringBuilder(100);GetClassName(WindowFromPoint(p),b,100);return p.X+","+p.Y+" "+b;}
  public delegate bool CB(IntPtr h,IntPtr l);
  [DllImport("user32.dll")]static extern bool EnumWindows(CB c,IntPtr l);
@@ -89,6 +99,7 @@ function plant($n) {
   $target=[W]::Info()
   note "desktop target=$target"
   if($target -match 'SysListView32'){break}
+  note "cover process=$([W]::Identify())"
   Add-Type -AssemblyName System.Windows.Forms
   [Windows.Forms.SendKeys]::SendWait('{ESC}')
   sleep 1

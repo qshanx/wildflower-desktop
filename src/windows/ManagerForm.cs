@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace WildflowerDesktop;
 
-internal enum WallpaperTheme { Pond, Rain, PinkRain }
+internal enum WallpaperTheme { Pond, Rain, PinkRain, Tianchi }
 
 internal sealed class ManagerForm : Form
 {
@@ -21,6 +21,7 @@ internal sealed class ManagerForm : Form
     private readonly Label pondUsage = new() { AutoSize = true, Text = "未应用" };
     private readonly Label rainUsage = new() { AutoSize = true, Text = "未应用" };
     private readonly Label pinkUsage = new() { AutoSize = true, Text = "未应用" };
+    private readonly Label tianchiUsage = new() { AutoSize = true, Text = "未应用" };
     private WallpaperTheme activeTheme;
     private readonly Button restore = new() { Text = "恢复系统壁纸", AutoSize = true, Enabled = false };
     private readonly bool diagnostics, emptyHost;
@@ -66,6 +67,7 @@ internal sealed class ManagerForm : Form
         cards.Controls.Add(CreateCard(WallpaperTheme.Pond, "池塘花园", "开木篮、选花种、点草地", pondUsage));
         cards.Controls.Add(CreateCard(WallpaperTheme.Rain, "雨夜窗台", "点玻璃，散开一圈水珠", rainUsage));
         cards.Controls.Add(CreateCard(WallpaperTheme.PinkRain, "粉暮窗台", "粉色暮景 · 点玻璃散开水珠", pinkUsage));
+        cards.Controls.Add(CreateCard(WallpaperTheme.Tianchi, "天池晨风", "云雾飘动 · 湖面微波 · 花草摇曳", tianchiUsage));
         library.Controls.Add(cards);
         restore.Click += async (_, _) => await RunAsync(StopThemeAsync);
         var footer = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 14, 0, 0) };
@@ -90,7 +92,7 @@ internal sealed class ManagerForm : Form
         settings.Controls.Add(updatesPanel);
         settings.Controls.Add(updateStatus);
         Controls.Add(pages);
-        try { if (File.Exists(settingsPath)) { var saved = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath)); automatic.Checked = saved?.AutomaticUpdates ?? true; restoreDesktop = saved?.DesktopApplied ?? false; activeTheme = saved?.PinkRainTheme == true ? WallpaperTheme.PinkRain : saved?.RainTheme == true ? WallpaperTheme.Rain : WallpaperTheme.Pond; } }
+        try { if (File.Exists(settingsPath)) { var saved = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath)); automatic.Checked = saved?.AutomaticUpdates ?? true; restoreDesktop = saved?.DesktopApplied ?? false; activeTheme = saved?.TianchiTheme == true ? WallpaperTheme.Tianchi : saved?.PinkRainTheme == true ? WallpaperTheme.PinkRain : saved?.RainTheme == true ? WallpaperTheme.Rain : WallpaperTheme.Pond; } }
         catch (Exception) { automatic.Checked = false; status.Text = "设置未能读取，自动更新已暂停，可以继续使用主题。"; }
         automatic.CheckedChanged += (_, _) =>
         {
@@ -103,6 +105,7 @@ internal sealed class ManagerForm : Form
         menu.Items.Add("打开壁纸库", null, (_, _) => OpenLibrary());
         menu.Items.Add("应用池塘花园", null, async (_, _) => await RunAsync(() => ShowThemeAsync(WallpaperTheme.Pond)));
         menu.Items.Add("应用雨夜窗台", null, async (_, _) => await RunAsync(() => ShowThemeAsync(WallpaperTheme.Rain)));
+        menu.Items.Add("应用天池晨风", null, async (_, _) => await RunAsync(() => ShowThemeAsync(WallpaperTheme.Tianchi)));
         menu.Items.Add("恢复系统壁纸", null, async (_, _) => await RunAsync(StopThemeAsync));
         menu.Items.Add("检查更新", null, async (_, _) => { OpenLibrary(); pages.SelectedIndex = 1; await CheckUpdatesAsync(false); });
         menu.Items.Add("退出", null, async (_, _) => await RunAsync(async () => { await StopThemeAsync(); quitting = true; Close(); }));
@@ -156,7 +159,7 @@ internal sealed class ManagerForm : Form
         {
             if (Visible && cover.Image == null)
             {
-                using var stream = typeof(ManagerForm).Assembly.GetManifestResourceStream(theme switch { WallpaperTheme.Pond => "WildflowerDesktop.Assets.pond-cover.jpg", WallpaperTheme.Rain => "WildflowerDesktop.Assets.rain-cover.jpg", _ => "WildflowerDesktop.Assets.pink-cover.jpg" })!;
+                using var stream = typeof(ManagerForm).Assembly.GetManifestResourceStream(theme switch { WallpaperTheme.Pond => "WildflowerDesktop.Assets.pond-cover.jpg", WallpaperTheme.Rain => "WildflowerDesktop.Assets.rain-cover.jpg", WallpaperTheme.Tianchi => "WildflowerDesktop.Assets.tianchi-cover.jpg", _ => "WildflowerDesktop.Assets.pink-cover.jpg" })!;
                 using var source = Image.FromStream(stream);
                 cover.Image = new Bitmap(source);
             }
@@ -232,6 +235,7 @@ internal sealed class ManagerForm : Form
             SetUsage(pondUsage, activeTheme == WallpaperTheme.Pond ? current : "未应用");
             SetUsage(rainUsage, activeTheme == WallpaperTheme.Rain ? current : "未应用");
             SetUsage(pinkUsage, activeTheme == WallpaperTheme.PinkRain ? current : "未应用");
+            SetUsage(tianchiUsage, activeTheme == WallpaperTheme.Tianchi ? current : "未应用");
             restore.Enabled = host is { IsDesktop: true };
             operations.Release();
         }
@@ -253,7 +257,7 @@ internal sealed class ManagerForm : Form
         previous?.Close();
     }
     private string ThemeDirectory(WallpaperTheme theme) => theme != WallpaperTheme.Pond
-        ? Path.Combine(AppContext.BaseDirectory, "themes", "rain-window") : themes.ActiveDirectory;
+        ? Path.Combine(AppContext.BaseDirectory, "themes", theme == WallpaperTheme.Tianchi ? "tianchi" : "rain-window") : themes.ActiveDirectory;
 
     private async Task ShowThemeAsync(WallpaperTheme theme)
     {
@@ -278,7 +282,7 @@ internal sealed class ManagerForm : Form
         candidate.HostFailed += message =>
         {
             status.Text = message;
-            (theme switch { WallpaperTheme.Pond => pondUsage, WallpaperTheme.Rain => rainUsage, _ => pinkUsage }).Text = "需要重新应用";
+            (theme switch { WallpaperTheme.Pond => pondUsage, WallpaperTheme.Rain => rainUsage, WallpaperTheme.Tianchi => tianchiUsage, _ => pinkUsage }).Text = "需要重新应用";
             tray.ShowBalloonTip(5000, "窗外", message, ToolTipIcon.Warning);
         };
         candidate.FormClosed += (_, _) => { if (host == candidate) { host = null; status.Text = "已恢复系统壁纸。"; } };
@@ -286,7 +290,7 @@ internal sealed class ManagerForm : Form
         {
             await candidate.LoadThemeAsync(ThemeDirectory(theme), theme);
             host = candidate;
-            status.Text = desktop ? (theme == WallpaperTheme.Pond ? "已应用池塘花园。回到桌面，左键开篮、选花、点草地。" : "已应用到主屏幕。回到桌面，左键点玻璃。") : "预览中。应用后可在真实桌面种花。";
+            status.Text = theme == WallpaperTheme.Tianchi ? (desktop ? "天池晨风已应用到主屏幕。" : "正在预览天池晨风。") : desktop ? (theme == WallpaperTheme.Pond ? "已应用池塘花园。回到桌面，左键开篮、选花、点草地。" : "已应用到主屏幕。回到桌面，左键点玻璃。") : "预览中。应用后可在真实桌面种花。";
         }
         catch { candidate.Close(); throw; }
     }
@@ -382,8 +386,8 @@ internal sealed class ManagerForm : Form
     {
         Directory.CreateDirectory(DesktopHost.DataDirectory);
         var staged = settingsPath + ".tmp";
-        File.WriteAllText(staged, JsonSerializer.Serialize(new AppSettings(automatic.Checked, restoreDesktop, activeTheme != WallpaperTheme.Pond, activeTheme == WallpaperTheme.PinkRain)));
+        File.WriteAllText(staged, JsonSerializer.Serialize(new AppSettings(automatic.Checked, restoreDesktop, activeTheme is WallpaperTheme.Rain or WallpaperTheme.PinkRain, activeTheme == WallpaperTheme.PinkRain, activeTheme == WallpaperTheme.Tianchi)));
         File.Move(staged, settingsPath, true);
     }
-    private sealed record AppSettings(bool AutomaticUpdates, bool DesktopApplied = false, bool RainTheme = false, bool PinkRainTheme = false);
+    private sealed record AppSettings(bool AutomaticUpdates, bool DesktopApplied = false, bool RainTheme = false, bool PinkRainTheme = false, bool TianchiTheme = false);
 }

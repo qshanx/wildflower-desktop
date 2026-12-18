@@ -63,7 +63,9 @@ internal sealed class DesktopHost : Form
 
     internal async Task LoadThemeAsync(string directory, WallpaperTheme theme)
     {
-        var rain = theme != WallpaperTheme.Pond && !emptyHost;
+        var tianchi = theme == WallpaperTheme.Tianchi && !emptyHost;
+        var rain = !emptyHost && (theme is WallpaperTheme.Rain or WallpaperTheme.PinkRain);
+        if (tianchi) themeHost = "tianchi.wildflower.local";
         pinkGlass = rain && theme == WallpaperTheme.PinkRain;
         if (rain) themeHost = theme == WallpaperTheme.PinkRain ? "pink-rain.wildflower.local" : "rain.wildflower.local";
         if (desktop) { shell.Connect(); _ = Handle; shell.Attach(this); }
@@ -122,8 +124,8 @@ internal sealed class DesktopHost : Form
             mouse?.Dispose();
             HostFailed?.Invoke("主题渲染进程已停止，请重新应用主题。");
         };
-        await NavigateAsync(directory, rain ? "rain-window.html" : "flower-meadow.html", rain && theme == WallpaperTheme.PinkRain);
-        if (desktop && !emptyHost) mouse = new DesktopMouse(this, theme,
+        await NavigateAsync(directory, tianchi ? "tianchi.html" : rain ? "rain-window.html" : "flower-meadow.html", rain && theme == WallpaperTheme.PinkRain);
+        if (desktop && !emptyHost && !tianchi) mouse = new DesktopMouse(this, theme,
             () => ready && !paused && !closing && pauseGate.CurrentCount != 0, OnMouse);
         visibilityTimer.Start();
         if (diagnostics) { diagnosticsTimer.Start(); await WriteDiagnosticsAsync(); }

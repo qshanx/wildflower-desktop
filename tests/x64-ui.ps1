@@ -45,7 +45,17 @@ public class W{
 }
 "@
 function wins{foreach($p in (Get-Process WildflowerDesktop)){note $p.ProductVersion;note ([W]::list($p.Id) -join '|')}}
-function tap($x,$y,$f=2){$moved=[W]::SetCursorPos($x,$y);sleep -Milliseconds 350; note "move=$moved hit=$([W]::Info())";[W]::mouse_event($f,0,0,0,0);sleep -Milliseconds 80;[W]::mouse_event(($f*2),0,0,0,0);sleep 1}
+function tap($x,$y,$f=2){
+ for($i=0;$i -lt 12;$i++){
+  [void][W]::SetCursorPos($x,$y)
+  sleep -Milliseconds 350
+  note "target=$([W]::Info())"
+  if([W]::Info() -match 'SysListView32'){break}
+  note "cover process=$([W]::Identify())"
+  sleep 2
+ }
+ if($i -eq 12){throw 'point remains covered'}
+ [W]::mouse_event($f,0,0,0,0);sleep -Milliseconds 80;[W]::mouse_event(($f*2),0,0,0,0);sleep 1}
 
 function expectGarden($n){
 $d=Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json

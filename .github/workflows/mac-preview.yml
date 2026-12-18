@@ -38,7 +38,7 @@ jobs:
           done
           exe="$app/Contents/MacOS/Meadow"
           lipo -create "$RUNNER_TEMP/arm64" "$RUNNER_TEMP/x86_64" -output "$exe"
-          lipo -verify_arch arm64 x86_64 "$exe"
+          lipo "$exe" -verify_arch arm64 x86_64
           codesign --force --sign - "$app"
           mkdir dist
           bash scripts/package-mac-dmg.sh "$app" "$PWD/dist/WildflowerDesktop-mac-$WILDFLOWER_MAC_VERSION-preview.dmg" "窗外预览"

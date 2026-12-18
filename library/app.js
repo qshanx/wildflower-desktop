@@ -28,12 +28,18 @@ const category=t=>({pond:'互动养成',rain:'雨景',pink:'雨景',video:'自�
 const installed=t=>s.installed[t.id]>0
 const upgrade=t=>installed(t)&&s.installed[t.id]<t.version
 function catalog(){
- const map=new Map([...s.catalog,...s.local].map(t=>[t.id,t]))
- for(const t of remote)if((map.get(t.id)?.version||0)<t.version)map.set(t.id,t)
- return [...map.values()]
+ const map=new Map(s.local.map(t=>[t.id,t]))
+ for(const t of [...s.catalog,...remote])if((map.get(t.id)?.version||0)<t.version)map.set(t.id,t)
+ return [...map.values()].sort((a,b)=>{
+  const rank=id=>s.catalog.findIndex(t=>t.id===id)
+  return (rank(a.id)<0?999:rank(a.id))-(rank(b.id)<0?999:rank(b.id))
+ })
 }
 function status(text){$('state').textContent=text}
-function working(action,t,value){if(busy)return;busy=t.id||action;render();send(action,t,value)}
+function working(action,t,value){
+ if(busy)return
+ busy=t.id||action;render();send(action,t,value)
+}
 function action(t){
  const isActive=t.id===s.active
  const b=button(busy===t.id?'处理中…':upgrade(t)?'更新':!installed(t)?'下载':isActive?'使用中':'应用到桌面',()=>{
@@ -44,22 +50,36 @@ function action(t){
  return b
 }
 function stopHover(){clearTimeout(timer);hover?.remove();hover=null}
+function localVideo(id,url){
+ const player=$('screen').querySelector('video')
+ if(player?.dataset.id===id)player.src=url||player.dataset.fallback
+}
 function media(t,mini){
  const video=t.kind==='video'
  const el=node(video?'video':'iframe')
  if(video){
   el.muted=true;el.loop=true;el.autoplay=true;el.playsInline=true;el.controls=!mini
-  el.src=raw+'themes/'+t.path
+  el.dataset.id=t.id
+  el.dataset.fallback=raw+'themes/'+t.path
+  if(installed(t)&&(!mini||!window.webkit?.messageHandlers?.library)){
+   if(window.webkit?.messageHandlers?.library)send('media',t)
+   else el.src=(s.local.some(x=>x.id===t.id)?'https://media.wildflower.local/'+t.id+'/':'https://builtin.wildflower.local/')+'tianchi.mp4'
+  }else el.src=el.dataset.fallback
   el.playbackRate=s.speeds[t.id]||1
-  el.onerror=()=>{el.remove();if(!mini)status('无法加载视频预览，请检查网络。')}
+  el.onerror=()=>{
+   if(el.src!==el.dataset.fallback){el.src=el.dataset.fallback;return}
+   el.remove()
+   if(!mini)$('screen').append(node('p','视频预览暂不可用，请检查网络。'))
+  }
  }else{
-  el.sandbox='allow-scripts'
+  el.sandbox='allow-scripts allow-same-origin'
   el.src=t.kind==='pond'?'flower-meadow.html?preview=1':'rain-window.html?preview=1'+(t.kind==='pink'?'&pink=1':'')+(t.id!==t.kind?'&photo='+encodeURIComponent(raw+'themes/'+t.path):'')
  }
  el.title=t.name+'预览'
  return el
 }
 function view(t){
+ if(busy)return
  stopHover()
  const controls=$('actions')
  controls.replaceChildren(node('b',t.name))
@@ -82,19 +102,20 @@ function view(t){
 $('viewer').onclose=()=>$('screen').replaceChildren()
 function card(t){
  const el=node('article'),cover=button('',()=>view(t),'cover')
+ el.dataset.id=t.id
  const img=node('img');img.alt=t.name;img.loading='lazy'
- img.src=s.catalog.some(x=>x.id===t.id)?t.id+'-cover.jpg':raw+'library/'+t.id+'-cover.jpg'
+ img.src=['pond','rain','pink','tianchi'].includes(t.id)?t.id+'-cover.jpg':raw+'library/'+t.id+'-cover.jpg'
  cover.append(img,node('span',category(t)))
  cover.onmouseenter=()=>{
   stopHover()
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&t.kind!=='video')
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&(t.kind!=='video'||installed(t)&&!window.webkit?.messageHandlers?.library))
     timer=setTimeout(()=>{hover=media(t,true);cover.append(hover)},420)
  }
  cover.onmouseleave=stopHover
  const body=node('div',null,'body'),top=node('div',null,'row'),bottom=node('div',null,'row')
  const saved=s.favorites.includes(t.id)
  const star=button(saved?'♥':'♡',()=>send('favorite',t),saved?'star saved':'star')
- star.title=saved?'取消收藏':'收藏';star.ariaLabel=star.title+t.name
+ star.disabled=!!busy;star.title=saved?'取消收藏':'收藏';star.ariaLabel=star.title+t.name
  top.append(node('h2',t.name),star)
  const info=busy===t.id?'校验后安装':upgrade(t)?'有新版本':s.base.includes(t.id)&&!s.local.some(x=>x.id===t.id)?'内置':installed(t)?'已下载':t.kind==='video'?'视频':'图片'
  bottom.append(node('small',info),button('预览',()=>view(t),'outline'),action(t))
@@ -115,10 +136,10 @@ function render(){
   const box=node('div',null,'box'),row=node('div',null,'row')
   row.append(node('h2','窗外 '+s.version))
   const check=button('检查更新',()=>{send('check');refresh()},'outline')
-  check.disabled=!s.updater;row.append(check)
+  check.disabled=!!busy||!s.updater;row.append(check)
   if(s.pending)row.append(button('安装更新',()=>send('install'),'primary'))
   const label=node('label',' 自动检查并下载更新'),auto=node('input')
-  auto.type='checkbox';auto.checked=s.auto;auto.disabled=!s.updater;auto.onchange=()=>send('auto',{},auto.checked)
+  auto.type='checkbox';auto.checked=s.auto;auto.disabled=!!busy||!s.updater;auto.onchange=()=>send('auto',{},auto.checked)
   label.prepend(auto)
   box.append(row,node('p',s.updater?s.update||'程序更新与壁纸下载分开管理。':'此构建未包含程序更新器。'),label)
   $('panel').append(box)
@@ -144,9 +165,16 @@ async function refresh(){
   const arr=await r.json()
   remote=arr.filter(t=>/^[a-z][a-z0-9-]{0,39}$/.test(t.id)&&['rain','pink','video'].includes(t.kind)&&Number.isSafeInteger(t.version)&&typeof t.name==='string'&&typeof t.description==='string'&&/^[a-z0-9-]+\/[a-z0-9-]+\.(jpg|mp4)$/.test(t.path)&&/^[a-f0-9]{64}$/.test(t.sha))
   render()
- }catch{status('在线目录暂不可用，仍可使用本地壁纸。')}
+ }catch{if(!busy)status('在线目录暂不可用，仍可使用本地壁纸。')}
 }
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){stopHover();$('viewer').close()}
+})
 window.libraryState=state=>{const first=!s;s=state;busy='';render();if(first)refresh()}
-window.libraryProgress=text=>status(text)
+window.libraryProgress=text=>{
+ status(text)
+ const target=[...document.querySelectorAll('article')].find(el=>el.dataset.id===busy)
+ if(target)target.querySelector('small').textContent=text
+}
 search.oninput=render;$('stop').onclick=()=>working('stop',{});$('refresh').onclick=refresh
 send('ready')

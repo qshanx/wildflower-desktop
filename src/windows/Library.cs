@@ -78,6 +78,12 @@ internal sealed partial class ManagerForm
             core.Settings.AreDevToolsEnabled = diagnostics;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.SetVirtualHostNameToFolderMapping("library.wildflower.local", StorePath, CoreWebView2HostResourceAccessKind.DenyCors);
+            core.SetVirtualHostNameToFolderMapping("media.wildflower.local", PluginRoot, CoreWebView2HostResourceAccessKind.Allow);
+            core.SetVirtualHostNameToFolderMapping("builtin.wildflower.local", Path.Combine(AppContext.BaseDirectory,"themes","tianchi"), CoreWebView2HostResourceAccessKind.Allow);
+            core.NavigationCompleted += (_, e) =>
+            {
+                if (!e.IsSuccess) { store.Hide(); status.Text = "商店载入失败，仍可使用本地壁纸库。"; }
+            };
             core.NavigationStarting += (_, e) => e.Cancel = e.Uri != StoreOrigin + "/index.html";
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
@@ -94,11 +100,12 @@ internal sealed partial class ManagerForm
     private void SendState(string? message = null)
     {
         if (!libraryReady || IsDisposed || store.IsDisposed || downloading) return;
-        var versions = catalog.ToDictionary(x => x.GetProperty("id").GetString()!, x => x.GetProperty("version").GetInt32());
+        string[] bundled = ["pond","rain","pink","tianchi"];
+        var versions = bundled.ToDictionary(id=>id, _=>1);
         foreach (var (id,t) in plugins) versions[id] = t.GetProperty("version").GetInt32();
         var state = new {
             version = typeof(ManagerForm).Assembly.GetName().Version?.ToString(3), catalog,
-            local = plugins.Values, installed = versions, @base = catalog.Select(x=>x.GetProperty("id").GetString()),
+            local = plugins.Values, installed = versions, @base = bundled,
             favorites, speeds, active = ActiveId, updater = true, auto = automatic.Checked,
             pending = programReady || themeReady, update = updateStatus.Text, message = message ?? status.Text
         };
@@ -158,7 +165,25 @@ internal sealed partial class ManagerForm
             item.GetProperty("version").GetInt32() <= (plugins.TryGetValue(id,out var old) ? old.GetProperty("version").GetInt32() : 0))
             throw new InvalidDataException("无效的壁纸版本");
         await store.CoreWebView2.ExecuteScriptAsync("libraryProgress('正在下载壁纸资源…')");
-        var bytes = await Media.GetByteArrayAsync("https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/themes/"+path);
+        using var response = await Media.GetAsync("https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/themes/"+path, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        using var input = await response.Content.ReadAsStreamAsync();
+        using var output = new MemoryStream();
+        var buffer = new byte[65536];
+        var next = 0;
+        int count;
+        while ((count = await input.ReadAsync(buffer)) != 0)
+        {
+            if (output.Length + count > Media.MaxResponseContentBufferSize) throw new InvalidDataException("资源过大");
+            output.Write(buffer,0,count);
+            if (response.Content.Headers.ContentLength is long size && size > 0 && output.Length * 100 / size >= next)
+            {
+                var percent = output.Length * 100 / size;
+                next = (int)percent + 5;
+                await store.CoreWebView2.ExecuteScriptAsync($"libraryProgress('正在下载 · {percent}%')");
+            }
+        }
+        var bytes = output.ToArray();
         if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != item.GetProperty("sha").GetString())
             throw new InvalidDataException("文件校验失败，已保留原版");
         var video = kind == WallpaperTheme.Tianchi;

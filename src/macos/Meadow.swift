@@ -39,6 +39,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         updater.automaticallyChecksForUpdates = enabled
         updater.automaticallyDownloadsUpdates = enabled
         item.state = enabled ? .on : .off
+        library.state()
     }
 #endif
 
@@ -125,7 +126,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
 
     @objc func toggleDesktop() {
         if mounted { library.stop(); return }
-        if web.url == nil { openLibrary(); return }
+        if web.url == nil || web.url?.scheme != "file" { openLibrary(); return }
         guard let screen = preview.screen ?? NSScreen.main else { return }
         mounted = true
         desktopItem.title = "退出桌面模式"
@@ -446,11 +447,10 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
 @main
 struct Launch {
 static func main() {
-let app = NSApplication.shared
-let delegate = Meadow()
-app.setActivationPolicy(.accessory)
-app.delegate = delegate
-app.run()
-
+    let app = NSApplication.shared
+    let delegate = Meadow()
+    app.setActivationPolicy(.accessory)
+    app.delegate = delegate
+    withExtendedLifetime(delegate) { app.run() }
 }
 }

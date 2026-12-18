@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const catalog=JSON.parse(await readFile('library/catalog.json','utf8'));
+
+test('catalog uses verified media and unique IDs',async()=>{
+  assert.equal(new Set(catalog.map(t=>t.id)).size,catalog.length);
+  for(const item of catalog){
+    assert.match(item.id,/^[a-z][a-z0-9-]{0,39}$/);
+    assert.ok((await readFile('library/'+item.id+'-cover.jpg')).length);
+    if(item.id==='pond')continue;
+    assert.match(item.path,/^[a-z0-9-]+\/[a-z0-9-]+\.(jpg|mp4)$/);
+    const media=await readFile('themes/'+item.path);
+    assert.equal(createHash('sha256').update(media).digest('hex'),item.sha);
+  }
+});
+
+test('library preview leaves the garden alone and accepts only supported media',async()=>{
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:1080,height:705}});
+    page.setDefaultTimeout(7000);
+    const next={...catalog.find(t=>t.id==='rain'),version:2};
+    await page.route('https://raw.githubusercontent.com/**',r=>r.fulfill({
+      json:[next,{...next,id:'bad',path:'../bad.js'}],headers:{'access-control-allow-origin':'*'}
+    }));
+    await page.route('https://library.wildflower.local/**',r=>{
+      const file=new URL(r.request().url()).pathname.slice(1);
+      const folder=/^pond-|^flower-meadow/.test(file)&&!file.includes('cover')?'themes/pond-garden':
+        /^(rain-window.html|window.jpg|pink-window.jpg)$/.test(file)?'themes/rain-window':'library';
+      return r.fulfill({path:folder+'/'+file});
+    });
+    await page.addInitScript(catalog=>{
+      if(window.parent!==window)return;
+      localStorage.setItem('pond-garden-v2','original');
+      const state={version:'test',catalog,base:['pond','rain','pink'],local:[],favorites:[],speeds:{},
+        installed:{pond:1,rain:1,pink:1},active:'pond',updater:true,auto:true};
+      window.webkit={messageHandlers:{library:{postMessage({action,item}){
+        if(action==='favorite')state.favorites=[item.id];
+        window.libraryState(state);
+      }}}};
+    },catalog);
+    await page.goto('https://library.wildflower.local/index.html');
+    await page.getByRole('button',{name:'更新',exact:true}).waitFor();
+    assert.equal(await page.locator('article').count(),4);
+    await page.locator('article').first().getByText('预览').click();
+    const frame=await (await page.locator("#screen iframe").elementHandle()).contentFrame();
+    await frame.waitForFunction(()=>window.meadowDiagnostics?.().ready);
+    await frame.evaluate(()=>window.meadowDesktop('flush'));
+    assert.equal(await page.evaluate(()=>localStorage.getItem('pond-garden-v2')),'original');
+    await page.getByText('关闭',{exact:true}).click();
+    await page.locator('.star').first().click();
+    await page.getByText('我的收藏').click();
+    assert.equal(await page.locator('article').count(),1);
+    await page.getByText('我的壁纸').click();
+    assert.equal(await page.locator('article').count(),3);
+    await page.getByRole('searchbox').fill('粉暮');
+    assert.equal(await page.locator('article').count(),1);
+    await page.getByText('更新中心',{exact:false}).click();
+    assert.match(await page.locator('article').innerText(),/雨夜窗台/);
+  }finally{await browser.close()}
+});

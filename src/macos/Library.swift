@@ -11,7 +11,12 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
     unowned let app: Meadow
     private let window = NSWindow(contentRect: NSRect(x:0,y:0,width:1080,height:730),
         styleMask:[.titled,.closable,.resizable,.miniaturizable], backing:.buffered,defer:false)
-    private let view = WKWebView()
+    private let view: WKWebView = {
+        let configuration = WKWebViewConfiguration()
+        configuration.mediaTypesRequiringUserActionForPlayback = .audio
+        configuration.websiteDataStore = .nonPersistent()
+        return WKWebView(frame:.zero,configuration:configuration)
+    }()
     private let resources = Bundle.main.resourceURL!
     private let root = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
         .appendingPathComponent(Bundle.main.bundleIdentifier!).appendingPathComponent("Wallpapers")
@@ -21,7 +26,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
     private var installed: [String:Item] = [:]
     private var active = ""
     private var busy = false
-    private var candidate: WKWebView?
+    private var progress: NSKeyValueObservation?
     private var favorites: [String] { get { prefs.stringArray(forKey:"favorites") ?? [] } set { prefs.set(newValue,forKey:"favorites") } }
     private var speeds: [String:Double] { get { prefs.dictionary(forKey:"speeds") as? [String:Double] ?? [:] } set { prefs.set(newValue,forKey:"speeds") } }
 
@@ -97,6 +102,19 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                 speeds[id] = value
                 if id == active { app.web.evaluateJavaScript("document.querySelector('video').playbackRate=\(value)") }
             }
+        case "media" where valid(id) && installed[id]?["kind"] as? String == "video":
+            let url = root.appendingPathComponent(id).appendingPathComponent("tianchi.mp4")
+            DispatchQueue.global(qos:.userInitiated).async {
+                if let data = try? Data(contentsOf:url,options:.mappedIfSafe), data.count <= 24000000 {
+                    let encoded = data.base64EncodedString()
+                    DispatchQueue.main.async {
+                        self.view.evaluateJavaScript("localVideo('\(id)','data:video/mp4;base64,\(encoded)')")
+                    }
+                } else {
+                    DispatchQueue.main.async { self.view.evaluateJavaScript("localVideo('\(id)',null)") }
+                }
+            }
+            return
         case "apply" where valid(id): apply(id); return
         case "remove" where valid(id) && active != id && installed[id] != nil:
             do { try fm.removeItem(at:root.appendingPathComponent(id)); installed[id] = nil }
@@ -124,12 +142,12 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
         }
         busy = true
         view.evaluateJavaScript("libraryProgress('正在下载壁纸资源…')")
-        URLSession.shared.downloadTask(with:url) { file,response,error in
+        let task = URLSession.shared.downloadTask(with:url) { file,response,error in
             let stage = self.root.appendingPathComponent("."+UUID().uuidString)
             do {
                 guard let file, let http = response as? HTTPURLResponse, http.statusCode == 200,
                       http.url?.host == url.host, let bytes = try? Data(contentsOf:file,options:.mappedIfSafe),
-                      bytes.count < 128*1024*1024, SHA256.hash(data:bytes).map({String(format:"%02x",$0)}).joined() == item["sha"] as? String else { throw URLError(.badServerResponse) }
+                      bytes.count <= 128*1024*1024, SHA256.hash(data:bytes).map({String(format:"%02x",$0)}).joined() == item["sha"] as? String else { throw URLError(.badServerResponse) }
                 try self.fm.createDirectory(at:stage,withIntermediateDirectories:true)
                 let entry = kind == "video" ? "tianchi.html" : "rain-window.html"
                 let media = kind == "video" ? "tianchi.mp4" : kind == "pink" ? "pink-window.jpg" : "window.jpg"
@@ -145,7 +163,15 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                 try? self.fm.removeItem(at:stage)
                 DispatchQueue.main.async { self.busy = false; self.state("下载或校验失败，原版本已保留。请检查网络后重试。") }
             }
-        }.resume()
+        }
+        progress = task.progress.observe(\.fractionCompleted, options: [.new]) { [weak self] p,_ in
+            let percent = max(0,min(100,Int(p.fractionCompleted * 100)))
+            DispatchQueue.main.async {
+                guard self?.busy == true else { return }
+                self?.view.evaluateJavaScript("libraryProgress('正在下载 · \(percent)%')")
+            }
+        }
+        task.resume()
     }
     func flush(_ done:@escaping(Bool)->Void) {
         guard app.mounted && app.theme == .pond else { done(true);return }
@@ -178,7 +204,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
         }
     }
     private func apply(_ id:String) {
-        guard let item = installed[id] ?? catalog.first(where:{$0["id"] as? String == id && id != "tianchi"}) else { state("请先下载壁纸");return }
+        guard let item = installed[id] ?? catalog.first(where:{$0["id"] as? String == id && ["pond","pink","rain"].contains(id)}) else { state("请先下载壁纸");return }
         busy = true
         flush { ok in
             self.busy = false
@@ -193,7 +219,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                 self.app.toggleDesktop()
                 self.active = self.app.mounted ? id : ""
                 self.state()
-                if self.app.mounted { self.window.orderOut(nil) }
+                if self.app.mounted { self.window.orderOut(nil); self.view.evaluateJavaScript("stopHover()") }
             }
         }
     }
@@ -206,7 +232,6 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
         var parts = URLComponents(url:folder.appendingPathComponent(file),resolvingAgainstBaseURL:true)!
         if kind == "pink" { parts.query = "pink=1" }
         busy = true
-        candidate = next
         view.addSubview(next,positioned:.below,relativeTo:nil)
         next.alphaValue = 0.01
         next.loadFileURL(parts.url!,allowingReadAccessTo:folder)
@@ -216,7 +241,6 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                     next.removeFromSuperview()
                     next.alphaValue = 1
                     self.busy = false
-                    self.candidate = nil
                     if kind == "video" { next.evaluateJavaScript("document.querySelector('video').playbackRate=\(self.speeds[id] ?? 1)") }
                     done(value as? Bool == true,next)
                 } else { DispatchQueue.main.asyncAfter(deadline:.now()+0.1) { poll(tries-1) } }

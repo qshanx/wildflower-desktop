@@ -44,8 +44,13 @@ note "garden OK $n"
 function garden {
  Start-Process $app '--diagnostics'
  sleep 6
+ $started=Get-Date
  click '应用到桌面' 0
- for($i=0;$i -lt 24 -and !(Test-Path "$dir\diagnostics.json");$i++){sleep 1}
+ for($i=0;$i -lt 24;$i++){
+  sleep 1
+  if((Test-Path "$dir\diagnostics.json") -and (Get-Item "$dir\diagnostics.json").LastWriteTime -gt $started){break}
+ }
+ if($i -eq 24){throw 'no current desktop sample'}
  if(!(Test-Path "$dir\diagnostics.json")){
   $w=[Windows.Automation.AutomationElement]::FromHandle((Get-Process WildflowerDesktop).MainWindowHandle)
   $labels=$w.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)

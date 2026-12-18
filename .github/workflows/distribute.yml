@@ -1,0 +1,58 @@
+name: Windows preview
+on:
+  push:
+    tags: ['v*.*.*-preview.1']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New Windows version (e.g. 0.1.11)'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+    steps:
+      - id: parse
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            VERSION=${GITHUB_REF_NAME#v}
+            VERSION=${VERSION%-preview.1}
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+          fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+  build:
+    needs: prepare
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+  preview:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-*
+          path: packages
+      - run: |
+          set -euo pipefail
+          mkdir dist
+          for arch in x64 arm64; do
+            dir="packages/windows-$V-$arch"
+            cp "$dir/WildflowerDesktop-win-$arch-Setup.exe" "$dir/releases.win-$arch.json" "$dir/WildflowerDesktop-$V-win-$arch-full.nupkg" dist/
+          done
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          gh release create "v$V-preview.1" ./* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "窗外 Windows $V 预览版" --notes "仅供手动体验，尚未完成真实桌面和升级验收。Intel / AMD 电脑下载 x64-Setup.exe，Windows ARM 电脑下载 arm64-Setup.exe。无需下载其他文件。源码 $GITHUB_SHA"

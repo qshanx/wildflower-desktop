@@ -55,5 +55,50 @@ test('pink glass drag clears the fog, then the fog returns', async () => {
       const {splashCount,wipeCount}=meadowDiagnostics();
       return [splashCount,wipeCount];
     }),[0,0]);
+    // The desktop host can throttle all intermediate drag events on a quick sweep.
+    const result = await page.evaluate(() => {
+      meadowDesktop('wallpaper',true);
+      meadowDesktop('windowsDown',405,250);
+      meadowDesktop('up',560,250);
+      return meadowDiagnostics();
+    });
+    assert.ok(result.wipeCount>0);
+    assert.equal(result.splashCount,0);
   } finally { await browser.close(); }
+});
+
+test('pink fog keeps fresh strokes, restores evicted points and clears on resize', async () => {
+  const browser=await chromium.launch();
+  try {
+    const page=await browser.newPage({viewport:{width:960,height:540}});
+    await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+    await page.goto(new URL('../themes/rain-window/rain-window.html?pink=1',import.meta.url).href);
+    const sample=async()=>{
+      await page.clock.runFor(120);
+      return page.evaluate(()=>{
+        const layer=document.querySelector('#fog').getContext('2d');
+        return [200,600].map(x=>layer.getImageData(x,230,1,1).data[3]);
+      });
+    };
+    const swipe=(start,end,count=1)=>page.evaluate(([x1,x2,n])=>{
+      for(let i=0;i<n;i++){
+        meadowDesktop('windowsDown',x1,230);
+        meadowDesktop('up',x2,230);
+      }
+    },[start,end,count]);
+    const [fog]=await sample();
+    assert.ok(fog>0);
+    await swipe(150,250);
+    assert.deepEqual(await sample(),[0,fog]);
+    await swipe(550,650);
+    assert.deepEqual(await sample(),[0,0]);
+    await swipe(450,800,11);
+    assert.deepEqual(await sample(),[fog,0]);
+    assert.equal(await page.evaluate(()=>meadowDiagnostics().wipeCount),220);
+    await page.setViewportSize({width:1024,height:576});
+    await page.waitForFunction(()=>meadowDiagnostics().width===1024);
+    assert.deepEqual(await sample(),[fog,fog]);
+    assert.equal(await page.evaluate(()=>meadowDiagnostics().wipeCount),0);
+  } finally {await browser.close();}
 });

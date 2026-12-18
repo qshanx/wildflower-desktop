@@ -19,6 +19,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     var desktopHover = false
     var lastDrag: TimeInterval = 0
     var checkingReload = false
+    var pink = false
 #if canImport(Sparkle)
     var updateController: SPUStandardUpdaterController?
 
@@ -44,6 +45,8 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         for (title, selector, shortcut) in [
             ("打开试玩窗口", #selector(showPreview), ""),
             ("应用到桌面", #selector(toggleDesktop), ""),
+            ("池塘花园", #selector(selectPond), ""),
+            ("粉暮窗台", #selector(selectPink), ""),
             ("预览一天 · 45 秒", #selector(previewDay), ""),
             ("退出窗外", #selector(quit), "q")
         ] {
@@ -74,10 +77,18 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         let applyButton = NSButton(title: "应用到桌面", target: self, action: #selector(toggleDesktop))
         applyButton.bezelStyle = .rounded
         applyButton.sizeToFit()
+        let themes = NSPopUpButton(frame: .zero, pullsDown: false)
+        themes.addItems(withTitles: ["池塘花园", "粉暮窗台"])
+        themes.target = self
+        themes.action = #selector(selectFromPreview(_:))
+        themes.sizeToFit()
+        themePicker = themes
+        applyButton.frame.origin.x = themes.frame.width + 6
         let applyControl = NSTitlebarAccessoryViewController()
         applyControl.layoutAttribute = .right
         applyControl.view = NSView(frame: NSRect(origin: .zero, size: NSSize(
-            width: applyButton.frame.width + 16, height: applyButton.frame.height)))
+            width: applyButton.frame.maxX + 16, height: applyButton.frame.height)))
+        applyControl.view.addSubview(themes)
         applyControl.view.addSubview(applyButton)
         preview.addTitlebarAccessoryViewController(applyControl)
         preview.center()
@@ -86,6 +97,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         desktop.ignoresMouseEvents = true
         desktop.hasShadow = false
         desktop.isReleasedWhenClosed = false
+        desktop.delegate = self
         if smoke || checkingReload || ProcessInfo.processInfo.arguments.contains("--desktop") || ProcessInfo.processInfo.arguments.contains("--light-check") { web.navigationDelegate = self }
         if ProcessInfo.processInfo.arguments.contains("--update-probe") {
             web.navigationDelegate = self
@@ -103,11 +115,28 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.contentView?.addSubview(web)
     }
 
+    @objc func selectPond() { selectTheme(false) }
+    @objc func selectPink() { selectTheme(true) }
+    private weak var themePicker: NSPopUpButton?
+    @objc func selectFromPreview(_ picker: NSPopUpButton) { selectTheme(picker.indexOfSelectedItem == 1) }
+
+    func selectTheme(_ usePink: Bool) {
+        guard usePink != pink,
+              let page = Bundle.main.url(forResource: usePink ? "rain-window" : "flower-meadow", withExtension: "html"),
+              var location = URLComponents(url: page, resolvingAgainstBaseURL: false) else { return }
+        if usePink { location.queryItems = [URLQueryItem(name: "pink", value: "1")] }
+        guard let url = location.url else { return }
+        showPreview()
+        pink = usePink
+        themePicker?.selectItem(at: usePink ? 1 : 0)
+        web.loadFileURL(url, allowingReadAccessTo: page.deletingLastPathComponent())
+    }
+
     @objc func showPreview() {
         unmount()
         host(preview)
         preview.makeKeyAndOrderFront(nil)
-        action("visible", 1)
+        updateVisibility(preview)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -121,16 +150,18 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         host(desktop)
         action("wallpaper", 1)
         desktop.orderBack(nil)
-        action("visible", 1)
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved]) {
+        updateVisibility(desktop)
+        var events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        // Only the garden has tools that react to hovering.
+        if !pink { events.insert(.mouseMoved) }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: events) {
             [weak self] event in self?.desktopEvent(event)
         }
-
     }
 
     func unmount() {
         guard mounted else { return }
-        stopPainting()
+        stopPainting(cancel: true)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         desktop.orderOut(nil)
@@ -139,8 +170,8 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         action("wallpaper", 0)
     }
 
-    func stopPainting() {
-        if painting { action("up"); painting = false }
+    func stopPainting(cancel: Bool = false) {
+        if painting { action(cancel && pink ? "cancel" : "up"); painting = false }
     }
 
     func action(_ name: String, _ x: CGFloat = 0, _ y: CGFloat = 0) {
@@ -148,32 +179,40 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     func desktopEvent(_ event: NSEvent) {
-        if event.type == .leftMouseUp { stopPainting(); return }
+        guard mounted, desktop.occlusionState.contains(.visible) else { return }
+        if event.type == .leftMouseUp && !painting { return }
         let tracking = event.type == .mouseMoved
         if tracking {
             guard event.timestamp - lastHover >= 1.0 / 20 else { return }
             lastHover = event.timestamp
         }
         let modifiers = event.modifierFlags.intersection([.option, .control, .command, .shift])
-        guard mounted, modifiers.isEmpty || modifiers == .option,
-              let point = event.cgEvent?.location else { stopPainting(); return }
+        if event.type == .leftMouseUp && !pink { stopPainting(); return }
+        guard modifiers.isEmpty || (!pink && modifiers == .option),
+              let point = event.cgEvent?.location else { stopPainting(cancel: true); return }
         if event.type == .leftMouseDragged {
             guard painting, event.timestamp - lastDrag >= 1.0 / 30 else { return }
         }
-        let location = NSEvent.mouseLocation
+        // Use the sampled event position; the live cursor can advance while the callback is queued.
+        let location = pink ? CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - point.y)
+                            : NSEvent.mouseLocation
         guard desktop.frame.contains(location),
               desktop.screen?.visibleFrame.contains(location) == true,
               exposedDesktop(at: point) else {
             if desktopHover { action("hover", -1, -1); desktopHover = false }
-            stopPainting(); return
+            stopPainting(cancel: true); return
         }
         let x = location.x - desktop.frame.minX, y = desktop.frame.maxY - location.y
+        if event.type == .leftMouseUp {
+            if painting { action("up", x, y); painting = false }
+            return
+        }
         if tracking { desktopHover = true; action("hover", x, y); return }
         if event.type == .leftMouseDown {
             painting = true
             plainClick = modifiers.isEmpty
             lastDrag = event.timestamp
-            action(plainClick ? "plainDown" : "down", x, y)
+            action(pink ? "windowsDown" : (plainClick ? "plainDown" : "down"), x, y)
         } else {
             guard plainClick == modifiers.isEmpty else { stopPainting(); return }
             lastDrag = event.timestamp
@@ -197,8 +236,28 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         }
     }
 
+    func updateVisibility(_ window: NSWindow) {
+        let visible = window.occlusionState.contains(.visible)
+        if !visible {
+            stopPainting(cancel: true)
+            desktopHover = false
+        }
+        action("visible", visible ? 1 : 0)
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              window === web.window, window === (mounted ? desktop : preview) else { return }
+        updateVisibility(window)
+    }
+
     func windowWillClose(_ notification: Notification) {
         if !mounted { action("visible", 0) }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPreview()
+        return false
     }
 
     @objc func previewDay() { action("tour") }

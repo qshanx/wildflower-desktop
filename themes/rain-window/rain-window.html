@@ -17,9 +17,10 @@ const options=new URLSearchParams(location.search);
 const report=options.has('diagnostics'), pink=options.has('pink');
 const fog=pink?document.createElement('canvas'):null, mist=fog?.getContext('2d');
 if(fog){fog.id='fog';fog.setAttribute('aria-hidden','true');document.body.insertBefore(fog,canvas);}
-const mistLife=5200;
-let wipes=[], press=null, mistTime=-Infinity;
-const drops=Array.from({length:95},()=>({x:Math.random(),y:Math.random(),s:.19+Math.random()*.57,l:.013+Math.random()*.042,a:.13+Math.random()*.32}));
+const mistLife=5200, mistHold=700;
+let wipes=[], press=null, mistTime=-Infinity, paintedWipes=0;
+const rainColor=pink?'rgba(255,226,222,':'rgba(161,199,223,';
+const drops=Array.from({length:95},()=>({x:Math.random(),y:Math.random(),s:.19+Math.random()*.57,l:.013+Math.random()*.042,color:rainColor+(.13+Math.random()*.32)+')'}));
 const beads=Array.from({length:24},()=>({x:Math.random(),y:Math.random(),r:1.8+Math.random()*3.4,speed:0,wait:Math.random()*5,trail:0}));
 let w,h,frame=0,last=-Infinity,raf=0,visible=true,wallpaper=false,ripples=[];
 function glass(){
@@ -51,32 +52,47 @@ function clipGlass(layer,g){
   if(pink)layer.rect(g.x+g.width*.88,g.y+g.height*.69,g.width*.12,g.height*.31);
   layer.clip('evenodd');
 }
+function mistBrush(alpha){
+  const gradient=mist.createRadialGradient(0,0,8,0,0,38);
+  gradient.addColorStop(0,'rgba(0,0,0,'+alpha+')');
+  gradient.addColorStop(.55,'rgba(0,0,0,'+(alpha*.8)+')');
+  gradient.addColorStop(1,'transparent');
+  return gradient;
+}
 function paintMist(now,g){
   if(!mist || (now===mistTime || (now-mistTime<75 && !press)))return;
   if(!wipes.length&&Number.isFinite(mistTime))return;
+  // Until the oldest mark starts fading, only newly added marks change the fog.
+  const rebuild=!Number.isFinite(mistTime)||!paintedWipes||now-wipes[0].at>mistHold;
   mistTime=now;
-  wipes=wipes.filter(p=>now-p.at<mistLife);
-  mist.clearRect(0,0,w,h);
+  if(rebuild){
+    paintedWipes=0;
+    if(wipes.length&&now-wipes[0].at>=mistLife)wipes=wipes.filter(p=>now-p.at<mistLife);
+    mist.clearRect(0,0,w,h);
+  }else if(paintedWipes===wipes.length)return;
   mist.save();clipGlass(mist,g);
-  mist.fillStyle='rgba(255,222,229,.27)';
-  mist.fillRect(g.x,g.y,g.width,g.height);
+  if(rebuild){
+    mist.fillStyle='rgba(255,222,229,.27)';
+    mist.fillRect(g.x,g.y,g.width,g.height);
+  }
   mist.globalCompositeOperation='destination-out';
-  for(const p of wipes){
-    const age=Math.max(0,now-p.at);
-    const alpha=1-Math.max(0,age-700)/(mistLife-700);
-    const brush=mist.createRadialGradient(p.x,p.y,8,p.x,p.y,38);
-    brush.addColorStop(0,'rgba(0,0,0,'+alpha+')');
-    brush.addColorStop(.55,'rgba(0,0,0,'+(alpha*.8)+')');
-    brush.addColorStop(1,'transparent');
-    mist.fillStyle=brush;
-    mist.fillRect(p.x-38,p.y-38,76,76);
+  const sx=fog.width/w, sy=fog.height/h;
+  let lastAlpha;
+  // All points interpolated from one drag event share the same opacity.
+  for(;paintedWipes<wipes.length;paintedWipes++){
+    const p=wipes[paintedWipes];
+    const alpha=1-Math.max(0,now-p.at-mistHold)/(mistLife-mistHold);
+    if(alpha!==lastAlpha){mist.fillStyle=mistBrush(alpha);lastAlpha=alpha;}
+    mist.setTransform(sx,0,0,sy,p.x*sx,p.y*sy);
+    mist.fillRect(-38,-38,76,76);
   }
   mist.restore();
 }
 function draw(now){
   raf=0;
   if(!visible||document.hidden)return;
-  if(!reduced.matches && now-last<32){schedule();return;}
+  const animate=!reduced.matches;
+  if(animate && now-last<32){schedule();return;}
   const dt=Number.isFinite(last)?Math.min((now-last)/1000,.075):0;
   last=now;
   ctx.clearRect(0,0,w,h);
@@ -86,13 +102,13 @@ function draw(now){
   clipGlass(ctx,g);
   ctx.lineWidth=1;
   for(const d of drops){
-    if(!reduced.matches){d.y+=d.s*dt;if(d.y>1.06){d.y=0;d.x=Math.random();}}
+    if(animate){d.y+=d.s*dt;if(d.y>1.06){d.y=0;d.x=Math.random();}}
     const x=g.x+d.x*g.width,y=g.y+d.y*g.height;
-    ctx.strokeStyle=(pink?'rgba(255,226,222,':'rgba(161,199,223,')+d.a+')';
+    ctx.strokeStyle=d.color;
     ctx.beginPath();ctx.moveTo(x-6,y-d.l*g.height);ctx.lineTo(x,y);ctx.stroke();
   }
   for(const b of beads){
-    if(!reduced.matches){
+    if(animate){
       b.wait-=dt;
       if(b.wait<=0){
         b.speed=Math.min(.28,b.speed+dt*.16);
@@ -113,21 +129,21 @@ function draw(now){
     ctx.fillStyle='rgba(193,222,241,.51)';
     ctx.fillRect(x+r*.28,y+r*.6,1.4,1.4);
   }
-  ripples=ripples.filter(r=>now-r.at<650);
+  if(ripples.length)ripples=ripples.filter(r=>now-r.at<650);
   for(const r of ripples){
     const t=Math.max(0,(now-r.at)/650);
     ctx.strokeStyle='rgba(201,225,241,'+(.6*(1-t))+')';
     ctx.beginPath();ctx.ellipse(r.x,r.y,4+t*30,3+t*17,0,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='rgba(207,230,245,'+(.65*(1-t))+')';
     for(let i=0;i<7;i++){
       const a=i*Math.PI*2/7;
-      ctx.fillStyle='rgba(207,230,245,'+(.65*(1-t))+')';
       ctx.fillRect(r.x+Math.cos(a)*t*48,r.y+Math.sin(a)*t*27+t*t*18,2,3);
     }
   }
   ctx.restore();
   frame++;
   if(report)window.chrome?.webview?.postMessage({type:'frame',frameCount:frame});
-  if(!reduced.matches)schedule();
+  if(animate)schedule();
 }
 function inGlass(x,y){
   if(!visible||document.hidden||reduced.matches||!background.naturalWidth)return false;
@@ -154,11 +170,12 @@ function drag(x,y){
   if(distance<(press.dragged?3:8))return false;
   const steps=Math.ceil(distance/16), at=performance.now();
   for(let i=0;i<=steps;i++)wipes.push({x:press.x+(x-press.x)*i/steps,y:press.y+(y-press.y)*i/steps,at});
-  wipes=wipes.slice(-220);
+  if(wipes.length>220){wipes.splice(0,wipes.length-220);paintedWipes=0;}
   press={x,y,dragged:true};
   schedule();return true;
 }
-function up(click){
+function up(click,x,y){
+  if(click&&press&&Number.isFinite(x)&&Number.isFinite(y))drag(x,y);
   if(click&&press&&!press.dragged)splash(press.x,press.y);
   press=null;
 }
@@ -168,14 +185,14 @@ window.meadowDesktop=(action,x,y)=>{
   if(action==='visible'){visible=!!x;if(visible)schedule();else pause();return true;}
   if(action==='windowsDown')return down(x,y);
   if(action==='drag')return drag(x,y);
-  if(action==='up'){up(true);return true;}
+  if(action==='up'){up(true,x,y);return true;}
   if(action==='cancel'){up(false);return true;}
   return false;
 };
 window.meadowDiagnostics=()=>({ready:frame>0&&background.naturalWidth>0,frameCount:frame,flowerCount:0,width:w,height:h,visible,plantingMode:!!press,splashCount:ripples.length,wipeCount:wipes.length});
 canvas.addEventListener('pointerdown',e=>{if(!wallpaper&&e.button===0&&down(e.clientX,e.clientY)&&pink)canvas.setPointerCapture(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{if(!wallpaper&&e.buttons&1)drag(e.clientX,e.clientY);});
-canvas.addEventListener('pointerup',e=>{if(!wallpaper&&e.button===0)up(true);});
+canvas.addEventListener('pointerup',e=>{if(!wallpaper&&e.button===0)up(true,e.clientX,e.clientY);});
 canvas.addEventListener('pointercancel',()=>up(false));
 addEventListener('resize',resize);
 document.addEventListener('visibilitychange',()=>document.hidden?pause():schedule());

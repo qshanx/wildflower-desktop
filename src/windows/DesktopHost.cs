@@ -123,7 +123,8 @@ internal sealed class DesktopHost : Form
             HostFailed?.Invoke("主题渲染进程已停止，请重新应用主题。");
         };
         await NavigateAsync(directory, rain ? "rain-window.html" : "flower-meadow.html", rain && theme == WallpaperTheme.PinkRain);
-        if (desktop) mouse = new DesktopMouse(this, OnMouse);
+        if (desktop && !emptyHost) mouse = new DesktopMouse(this, theme,
+            () => ready && !paused && !closing && pauseGate.CurrentCount != 0, OnMouse);
         visibilityTimer.Start();
         if (diagnostics) { diagnosticsTimer.Start(); await WriteDiagnosticsAsync(); }
     }
@@ -185,18 +186,19 @@ internal sealed class DesktopHost : Form
 
     private bool desktopHover;
 
-    private async void OnMouse(uint message, Native.POINT point)
+    private async void OnMouse(uint message, Native.POINT point, DesktopMouse.Press? press)
     {
-        if (!ready || paused || closing) return;
         try
         {
             if (message == 0x0202)
             {
-                if (held) { held = false; await Core.ExecuteScriptAsync("window.meadowDesktop('up',0,0)"); }
+                if (held) { held = false; await Core.ExecuteScriptAsync(pinkGlass ? "window.meadowDesktop('up')" : "window.meadowDesktop('up',0,0)"); }
                 return;
             }
+            if (message == 0x0200 && press != null && !held) { press.Cancelled = true; return; }
             if (!shell.IsEmptyDesktop(point) || !Native.ScreenToClient(Handle, ref point) || !ClientRectangle.Contains(point.X, point.Y))
             {
+                if (press != null) press.Cancelled = true;
                 if (held) { held = false; await Core.ExecuteScriptAsync(pinkGlass ? "window.meadowDesktop('cancel')" : "window.meadowDesktop('up',0,0)"); }
                 if (desktopHover)
                 {
@@ -205,7 +207,7 @@ internal sealed class DesktopHost : Form
                 }
                 return;
             }
-            if (message == 0x0201) held = true;
+            if (message == 0x0201) held = press != null;
             // Native points are physical pixels (PerMonitorV2); page coordinates are CSS pixels.
             var action = message == 0x0201 ? "windowsDown" : held ? "drag" : "hover";
             if (action == "hover") desktopHover = true;

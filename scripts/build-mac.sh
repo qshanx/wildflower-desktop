@@ -49,6 +49,7 @@ if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then
 fi
 xcrun swiftc -swift-version 5 -O -module-cache-path "${TMPDIR:-/tmp}/meadow-swift-cache" -framework AppKit -framework WebKit ${swift_flags[@]+"${swift_flags[@]}"} "$root/src/macos/Meadow.swift" -o "$app/Contents/MacOS/Meadow"
 cp "$theme/flower-meadow.html" "$theme/pond-botanical.webp" "$theme/pond-botanical-atlas.webp" "$theme/pond-workbench.webp" "$app/Contents/Resources/"
+cp "$root/themes/rain-window/"{rain-window.html,window.jpg,pink-window.jpg} "$app/Contents/Resources/"
 (
   iconstage="$(mktemp -d)"
   trap 'rm -rf "$iconstage"' EXIT

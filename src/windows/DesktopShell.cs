@@ -115,28 +115,48 @@ internal sealed class DesktopShell : IDisposable
 
 internal sealed class DesktopMouse : IDisposable
 {
+    // Events can queue before the UI thread has hit-tested the press. A rejected
+    // press cancels only its own moves, even if another click is already queued.
+    internal sealed class Press { internal bool Cancelled; }
     private readonly Native.MouseProc callback;
     private nint hook;
-    private bool leftButtonDown;
+    private Press? current;
     private long lastHover;
-    internal DesktopMouse(Control dispatcher, Action<uint, Native.POINT> receive)
+    internal DesktopMouse(Control dispatcher, WallpaperTheme theme, Func<bool> enabled,
+        Action<uint, Native.POINT, Press?> receive)
     {
+        void Observe(uint message, nint pointer)
+        {
+            if (theme == WallpaperTheme.Rain && message != 0x0201) return;
+            if (message == 0x0201 && theme != WallpaperTheme.Rain) current = new Press();
+            var press = current;
+            if (message == 0x0202) current = null;
+            if (!enabled())
+            {
+                if (press != null) press.Cancelled = true;
+                return;
+            }
+            if (press?.Cancelled == true || (message == 0x0202 && press == null)) return;
+            if (message == 0x0200 && press == null)
+            {
+                if (theme != WallpaperTheme.Pond) return;
+                var now = Environment.TickCount64;
+                if (now - lastHover < 50) return;
+                lastHover = now;
+            }
+            if (!dispatcher.IsDisposed && dispatcher.IsHandleCreated) Post(message, pointer, press);
+        }
+
+        void Post(uint message, nint pointer, Press? press)
+        {
+            var point = Marshal.PtrToStructure<Native.MouseData>(pointer).Point;
+            try { dispatcher.BeginInvoke(() => { if (press?.Cancelled != true && enabled()) receive(message, point, press); }); }
+            catch (InvalidOperationException) { }
+        }
+
         callback = (code, message, pointer) =>
         {
-            if (code >= 0 && ((uint)message is 0x0201 or 0x0202 or 0x0200))
-            {
-                if ((uint)message == 0x0201) leftButtonDown = true;
-                else if ((uint)message == 0x0202) leftButtonDown = false;
-                var now = Environment.TickCount64;
-                var hover = (uint)message == 0x0200 && !leftButtonDown;
-                if ((!hover || now - lastHover >= 50) && !dispatcher.IsDisposed && dispatcher.IsHandleCreated)
-                {
-                    if (hover) lastHover = now;
-                    var data = Marshal.PtrToStructure<Native.MouseData>(pointer);
-                    try { dispatcher.BeginInvoke(() => receive((uint)message, data.Point)); }
-                    catch (InvalidOperationException) { }
-                }
-            }
+            if (code >= 0 && ((uint)message is 0x0201 or 0x0202 or 0x0200)) Observe((uint)message, pointer);
             // Always forward unchanged: no desktop or application input is consumed.
             return Native.CallNextHookEx(hook, code, message, pointer);
         };

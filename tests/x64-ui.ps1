@@ -15,7 +15,12 @@ function click($name,$i){$b=@(buttons $name);note "$name count=$($b.Count)";$b[$
 Add-Type -TypeDefinition @"
 using System;using System.Runtime.InteropServices;using System.Text;using System.Collections.Generic;
 public class W{
- [DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h); public delegate bool CB(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h); [StructLayout(LayoutKind.Sequential)] public struct Pt{public int X,Y;}
+ [DllImport("user32.dll")] public static extern bool GetCursorPos(out Pt p);
+ [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Pt p);
+ [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h,StringBuilder b,int n);
+ public static string Info(){Pt p;if(!GetCursorPos(out p))return "cursor unavailable";var b=new StringBuilder(100);GetClassName(WindowFromPoint(p),b,100);return p.X+","+p.Y+" "+b;}
+ public delegate bool CB(IntPtr h,IntPtr l);
  [DllImport("user32.dll")]static extern bool EnumWindows(CB c,IntPtr l);
  [DllImport("user32.dll")]static extern bool EnumChildWindows(IntPtr h,CB c,IntPtr l);
  [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
@@ -28,7 +33,7 @@ public class W{
 }
 "@
 function wins{foreach($p in (Get-Process WildflowerDesktop)){note $p.ProductVersion;note ([W]::list($p.Id) -join '|')}}
-function tap($x,$y,$f=2){[void][W]::SetCursorPos($x,$y);sleep -Milliseconds 180;[W]::mouse_event($f,0,0,0,0);sleep -Milliseconds 80;[W]::mouse_event(($f*2),0,0,0,0);sleep 1}
+function tap($x,$y,$f=2){$moved=[W]::SetCursorPos($x,$y);sleep -Milliseconds 350; note "move=$moved hit=$([W]::Info())";[W]::mouse_event($f,0,0,0,0);sleep -Milliseconds 80;[W]::mouse_event(($f*2),0,0,0,0);sleep 1}
 
 function expectGarden($n){
 $d=Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json
@@ -64,18 +69,18 @@ if(Get-Process WildflowerDesktop -ErrorAction SilentlyContinue){throw 'still run
 function plant($n) {
  $p=Get-Process WildflowerDesktop
  [void][W]::ShowWindow($p.MainWindowHandle,6)
- sleep 2
+ sleep 5
  $d=Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json
  $x=$d.page.width;$y=$d.page.height
  $r=$x-[math]::Min(65.0,0.04*$x)
  $w=[math]::Max(140.0,[math]::Min(176.0,0.12*$x))
  $top=$y-[math]::Max(68.0,0.08*$y)-$w*.59
- tap ($r-$w*.5) ($top+$w*.17)
- tap ($r-$w*.11-114) ($top-111)
+ tap 942 646
+ tap 852 503
  sleep 1
  $msg=(Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json).page
  note "selected=$($msg.plantingMode)"
- tap ($x*(0.29+0.24*$n)) ($y*0.84)
+ if($n -eq 0){tap 545 648}else{tap 710 632}
  sleep 1
  state
  expectGarden ($n+1)

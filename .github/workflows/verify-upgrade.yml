@@ -1,0 +1,53 @@
+name: Windows staged delta and desktop garden
+on:
+  push:
+    branches: [codex/windows-018-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, arch: x64}
+          - {runner: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5259dca508a46baf1a2c0c1958a0990eb4759d23
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download update-feed -p WildflowerDesktop-0.1.14-win-${{ matrix.arch }}-Setup.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $src = 'previous/src/windows/ProgramUpdates.cs'
+          (Get-Content $src -Raw).Replace('https://github.com/qshanx/wildflower-desktop/releases/download/update-feed/', 'http://127.0.0.1:18791/') | Set-Content $src
+          dotnet publish previous/src/windows/WildflowerDesktop.csproj -c Release -r win-${{ matrix.arch }} --self-contained true -p:Version=0.1.14 -o staging
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          for ($i=0;$i -lt 45;$i++) {
+            $status = gh run view 50260088614 --json status,conclusion,headSha | ConvertFrom-Json
+            if ($status.status -eq 'completed') { break }
+            Start-Sleep 6
+          }
+          if ($status.conclusion -ne 'success' -or $status.headSha -ne '99e9c9ab4584fefc47fefffedda642138619d7f2') { throw 'Unverified build' }
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50260088614
+          name: windows-0.1.18-${{ matrix.arch }}
+          path: feed
+      - shell: powershell
+        run: ./tests/x64-install.ps1 ${{ matrix.arch }}

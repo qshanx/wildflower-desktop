@@ -119,3 +119,10 @@
 - Windows 内置池塘 0.1.2 防止首次安装后被旧清单覆盖，已有独立主题仍可使用原版本。仅手动下载预览，未向正式更新源推送。Windows 桌面与非空存档升级、Mac 真桌面复验、正式签名及公证仍待完成。
 - [性能优化 PR #2](https://github.com/qshanx/wildflower-desktop/pull/2) 合入 `948b04b`。[Windows x64 与 ARM64](https://github.com/qshanx/wildflower-desktop/releases/tag/v0.1.13-preview.1) 和 [Mac 通用 DMG](https://github.com/qshanx/wildflower-desktop/releases/tag/mac-v0.1.13-preview.1) 均由该提交生成并标记为预览。已回下载核对服务器 SHA256、随包校验文件、Windows 更新索引和程序架构、Mac 映像与临时签名。两端 7 个主题文件与源码一致，Windows HTML 仅有换行符差异。
 - [独立池塘候选包](https://github.com/qshanx/wildflower-desktop/actions/runs/50224467190) 的 4 个文件、清单与校验值已核对，发布任务已跳过。预览发布前后正式源的 12 个文件名和 SHA256 一致。
+
+### Windows 0.1.14 · 天池晨风
+
+- [安装包与更新包](https://github.com/qshanx/wildflower-desktop/actions/runs/50237041229) 来自 b21a200。[更新源预检](https://github.com/qshanx/wildflower-desktop/actions/runs/50237525483) 的两份安装包、两份完整更新包和两份索引已回下载，校验清单 SHA256 为 `6141ba6a71ac9d7d16a7cfc396e16e0a3aa700b57f84cde8862a43b4d219cf64`。
+- [原生 x64 双虚拟机](https://github.com/qshanx/wildflower-desktop/actions/runs/50243160941) 在 Windows Server 2022 桌面验证首装和从 0.1.9 覆盖安装。首装播种后重开 1 株，升级保留 1 株，天池预览、应用、播放超过一轮、切回后新增至 2 株，重开仍有 2 株。Server 2025 测试环境的新旧两版都提示桌面结构不支持。
+- Windows 11 ARM64 隔离副本分别安装 ARM64 和 x64 程序，验证首装、升级、预览、桌面图标、右键、前台遮挡暂停和恢复。ARM64 旧版从 84 株增加到 85 株，升级保留 85 株，播种后重开 86 株。x64 兼容层升级保留 1 株，新增后重开 2 株。上述升级通过安装包执行，未将其视为正式源自动安装实测。
+- [正式发布](https://github.com/qshanx/wildflower-desktop/actions/runs/50243626697) 完成后回读双架构索引，均为 0.1.14。GitHub 上两种安装包文件名对应的摘要及完整更新包摘要均与验收版一致。

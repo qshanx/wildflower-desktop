@@ -83,3 +83,15 @@ function plant($n) {
  sleep 1
 }
 
+# The disposable Server image may have no wallpaper and disabled shell animations.
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class DisplayTest {
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(uint a,uint b,string p,uint f);
+ [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,IntPtr p,uint f);
+}
+"@
+[void][DisplayTest]::SystemParametersInfo(0x1043,0,[IntPtr]1,3)
+[void][DisplayTest]::SystemParametersInfo(0x14,0,(Resolve-Path 'themes/tianchi/tianchi.jpg').Path,3)
+Start-Sleep 2

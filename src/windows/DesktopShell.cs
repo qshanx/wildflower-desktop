@@ -58,8 +58,7 @@ internal sealed class DesktopShell : IDisposable
     {
         if (!Native.IsWindow(IconView) || !Native.IsWindow(Parent)) return false;
         var hit = Native.WindowFromPoint(screenPoint);
-        var cls = Native.Class(hit);
-        if (hit != IconView && cls != "SHELLDLL_DefView" && cls != "WorkerW" && cls != "Progman") return false;
+        if (hit != IconView && Native.Class(hit) is not ("SHELLDLL_DefView" or "WorkerW" or "Progman")) return false;
         // A similarly named window belonging to another process is not the shell.
         Native.GetWindowThreadProcessId(hit, out var hitPid);
         Native.GetWindowThreadProcessId(IconView, out var shellPid);
@@ -77,6 +76,7 @@ internal sealed class DesktopShell : IDisposable
     internal static bool FullyCovered(Rectangle bounds, nint wallpaper)
     {
         var uncovered = new List<Rectangle> { bounds };
+        var next = new List<Rectangle>();
         Native.EnumWindows((window, _) =>
         {
             if (window == wallpaper || !Native.IsWindowVisible(window) || Native.IsIconic(window)) return true;
@@ -87,9 +87,10 @@ internal sealed class DesktopShell : IDisposable
             if (((long)Native.GetWindowLongPtr(window, -20) & (0x00080000 | 0x00000020)) != 0) return true;
             if (Native.DwmGetWindowRect(window, 9, out var rect, Marshal.SizeOf<Native.RECT>()) != 0 && !Native.GetWindowRect(window, out rect)) return true;
             var cover = rect.Rectangle;
-            var next = new List<Rectangle>();
+            if (!bounds.IntersectsWith(cover)) return true;
+            next.Clear();
             foreach (var area in uncovered) Subtract(area, cover, next);
-            uncovered = next;
+            (uncovered, next) = (next, uncovered);
             return uncovered.Count != 0;
         }, 0);
         return uncovered.Count == 0;

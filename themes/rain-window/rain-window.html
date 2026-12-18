@@ -5,7 +5,7 @@
 <title>雨夜窗台</title>
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101a2a}
-body{background:#101a2a url(window.jpg) center/cover no-repeat}
+body{background:#101a2a center/cover no-repeat}
 canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
 #fog{pointer-events:none}
 </style>
@@ -22,26 +22,35 @@ let wipes=[], press=null, mistTime=-Infinity, paintedWipes=0;
 const rainColor=pink?'rgba(255,226,222,':'rgba(161,199,223,';
 const drops=Array.from({length:95},()=>({x:Math.random(),y:Math.random(),s:.19+Math.random()*.57,l:.013+Math.random()*.042,color:rainColor+(.13+Math.random()*.32)+')'}));
 const beads=Array.from({length:24},()=>({x:Math.random(),y:Math.random(),r:1.8+Math.random()*3.4,speed:0,wait:Math.random()*5,trail:0}));
-let w,h,frame=0,last=-Infinity,raf=0,visible=true,wallpaper=false,ripples=[];
+let w,h,sx,sy,frame=0,last=-Infinity,raf=0,visible=true,wallpaper=false,ripples=[];
 function glass(){
   const scale=Math.max(w/background.naturalWidth,h/background.naturalHeight);
   const bw=background.naturalWidth*scale,bh=background.naturalHeight*scale;
   return {x:(w-bw)/2+bw*(pink?.04:.057),y:(h-bh)/2,width:bw*(pink?.922:.872),height:bh*.864};
 }
+// Trim only transparent margins whose CSS and backing-pixel edges align exactly.
+function gcd(a,b){return b?gcd(b,a%b):a;}
 function resize(){
   w=innerWidth;h=innerHeight;
-  const scale=Math.min(devicePixelRatio||1,Math.sqrt(921600/Math.max(1,w*h)));
-  canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
-  ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
-  if(fog){
-    fog.width=canvas.width;fog.height=canvas.height;
-    mist.setTransform(fog.width/w,0,0,fog.height/h,0,0);
-    wipes=[];press=null;mistTime=-Infinity;
+  if(!background.naturalWidth||!w||!h)return;
+  const scale=Math.min(devicePixelRatio||1,Math.sqrt(921600/(w*h)));
+  const fullWidth=Math.max(1,Math.round(w*scale)),fullHeight=Math.max(1,Math.round(h*scale));
+  sx=fullWidth/w;sy=fullHeight/h;
+  const g=glass(),stepX=w/gcd(w,fullWidth),stepY=h/gcd(h,fullHeight);
+  // Keep one transparent source pixel beyond the glass for edge filtering.
+  const right=Math.min(w,Math.ceil((g.x+g.width+1/sx)/stepX)*stepX);
+  const bottom=Math.min(h,Math.ceil((g.y+g.height+1/sy)/stepY)*stepY);
+  for(const layer of [canvas,fog]){
+    if(!layer)continue;
+    layer.style.width=right+'px';layer.style.height=bottom+'px';
+    layer.width=Math.round(right*sx);layer.height=Math.round(bottom*sy);
+    layer.getContext('2d').setTransform(sx,0,0,sy,0,0);
   }
+  wipes=[];press=null;mistTime=-Infinity;
   schedule();
 }
 function schedule(){
-  if(!raf && visible && !document.hidden && background.naturalWidth) raf=requestAnimationFrame(draw);
+  if(!raf && visible && !document.hidden && w && h && background.naturalWidth) raf=requestAnimationFrame(draw);
 }
 function pause(){
   cancelAnimationFrame(raf);raf=0;last=-Infinity;
@@ -76,7 +85,6 @@ function paintMist(now,g){
     mist.fillRect(g.x,g.y,g.width,g.height);
   }
   mist.globalCompositeOperation='destination-out';
-  const sx=fog.width/w, sy=fog.height/h;
   let lastAlpha;
   // All points interpolated from one drag event share the same opacity.
   for(;paintedWipes<wipes.length;paintedWipes++){
@@ -197,9 +205,10 @@ canvas.addEventListener('pointercancel',()=>up(false));
 addEventListener('resize',resize);
 document.addEventListener('visibilitychange',()=>document.hidden?pause():schedule());
 reduced.addEventListener('change',()=>{pause();ripples=[];wipes=[];mistTime=-Infinity;schedule();});
-background.onload=schedule;
-background.src=pink?'pink-window.jpg':'window.jpg';
-if(pink){document.title='粉暮窗台';document.body.style.backgroundImage='url(pink-window.jpg)';}
-resize();
+background.onload=resize;
+const photo=pink?'pink-window.jpg':'window.jpg';
+background.src=photo;
+document.body.style.backgroundImage='url('+photo+')';
+if(pink)document.title='粉暮窗台';
 </script>
 </html>

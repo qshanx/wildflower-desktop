@@ -187,7 +187,7 @@ let W,H,tool=0,plantingMode=false,drawing=null,previous=null,dragGap=0,frame=0,a
 const visibleFlies=[], capturedFlies=new Set();
 let wasNight=false;
 const wild=[];
-const wildBlooms=[];
+const wildBlooms=[],liveHits=[];
 const background=new Image();
 background.onload=()=>requestDraw();
 background.src='pond-botanical.webp';
@@ -386,12 +386,15 @@ function syncTour(){
   $('tour').setAttribute('aria-pressed',String(tourStart!==null));
   $('tour').textContent=tourStart===null?'预览一天 · 45 秒':'结束预览 · 恢复本地时间';
 }
-const atlas=document.createElement('canvas'), ac=atlas.getContext('2d'), cell=80;
-atlas.width=cell*4;atlas.height=cell*palette.length;
+const cell=80;
+let atlas=null;
 function oval(ctx,x,y,a,b,rotation,fill){
   ctx.fillStyle=fill;ctx.beginPath();ctx.ellipse(x,y,a,b,rotation,0,TWO_PI);ctx.fill();
 }
 function makeAtlas(){
+  atlas=document.createElement('canvas');
+  atlas.width=cell*4;atlas.height=cell*palette.length;
+  const ac=atlas.getContext('2d');
   palette.forEach((type,k)=>{
     for(let s=0;s<4;s++){
       ac.save();ac.translate(cell*s,cell*k);
@@ -438,7 +441,10 @@ function makeAtlas(){
       }
       ac.restore();
     }
-    if(k>=species.length)return;
+  });
+}
+function makeRack(){
+  species.forEach((type,k)=>{
     const b=document.createElement('button');b.className='seed';b.setAttribute('aria-label',type.name);b.setAttribute('aria-pressed',String(k===0));
     const icon=document.createElement('span'), tile=botanicalKinds[k][0];
     icon.className='seed-art';icon.style.backgroundPosition=(tile%4*100/3)+'% '+(Math.floor(tile/4)*50)+'%';
@@ -472,6 +478,7 @@ function scheduleGrowth(){
 function layout(){
   W=field.clientWidth;H=field.clientHeight;
   releaseBlooms();
+  resized=true;
   const d=Math.min(devicePixelRatio||1,Math.sqrt(PIXELS/Math.max(1,W*H)));
   field.width=Math.max(1,Math.floor(W*d));field.height=Math.max(1,Math.floor(H*d));
   c.setTransform(field.width/Math.max(1,W),0,0,field.height/Math.max(1,H),0,0);
@@ -480,6 +487,7 @@ function layout(){
 function requestDraw(){if(visible && !document.hidden && !frame)frame=requestAnimationFrame(draw);}
 function scale(){return Math.max(.44,Math.min(1.28,H/880));}
 function sprite(f,s,x,y,z,angle=0){
+  if(!atlas)makeAtlas();
   c.save();c.translate(x,y);c.rotate(angle);
   if(f.tilt)c.transform(f.tilt,0, (f.turn??0)*.13,1,0,0);
   c.drawImage(atlas,cell*s,cell*f.kind,cell,cell,-40*z,-74*z,cell*z,cell*z);
@@ -493,7 +501,7 @@ function botanicalSprite(tile,x,y,z,angle,flip,ctx=c){
 }
 // Cache only fully opened, stationary flowers. Copy at integer pixel positions in
 // the original depth order, leaving moving stems, growth and lighting live.
-let bloomSheet=null;
+let bloomSheet=null,resized=true;
 function releaseBlooms(){
   if(bloomSheet)bloomSheet.canvas.width=0;
   bloomSheet=null;
@@ -525,21 +533,23 @@ function cacheBlooms(plants,z){
   }
   canvas.height=v+row;
   const ctx=canvas.getContext('2d');
-  for(const {p,x,y,size,u,v,left,top} of cells.values()){
+  for(const cell of cells.values()){
+    const {p,x,y,size,u,v,left,top}=cell;
     ctx.setTransform(sx,0,0,sy,u-left,v-top);
     if(p.f)paintBloom(p,x,y,size,1,ctx);
-    else botanicalSprite(p.tile,x,y,size,p.lean,p.flip,ctx);
+    else{
+      botanicalSprite(p.tile,x,y,size,p.lean,p.flip,ctx);
+      cell.hit={f:p,x:x+Math.sin(p.lean)*(56*size),y:y-Math.cos(p.lean)*(56*size),r:Math.max(8,28*size)};
+    }
   }
-  return {canvas,cells,plants,count:plants.length};
+  return {canvas,cells,plants,count:plants.length,sx,sy,scaled:sx!==1||sy!==1};
 }
-function copyBloom(p){
-  const cell=bloomSheet?.cells.get(p);
-  if(!cell)return false;
+function copyBloom(cell){
   const {u,v,width,height,left,top}=cell;
-  c.save();c.resetTransform();
-  c.drawImage(bloomSheet.canvas,u,v,width,height,left,top,width,height);
-  c.restore();
-  return true;
+  const {canvas,sx,sy,scaled}=bloomSheet;
+  if(scaled)c.resetTransform();
+  c.drawImage(canvas,u,v,width,height,left,top,width,height);
+  if(scaled)c.setTransform(sx,0,0,sy,0,0);
 }
 function paintBloom(p,x,y,size,bloom,ctx){
   ctx.globalAlpha=bloom;
@@ -555,6 +565,8 @@ function drawPlant(p,now,z,animated){
   if(!botanical.naturalWidth||(!animated&&phase<3)){
     sprite(f,phase,x,y,size*1.42,lean);return;
   }
+  const cached=phase===3&&bloomSheet?.cells.get(p);
+  if(cached){copyBloom(cached);return;}
   const age=clamp((now-f.at)/f.duration);
   const sprout=smooth((age-.1)/.66), bloom=smooth((age-.51)/.49);
   if(bloom<1){
@@ -577,7 +589,7 @@ function drawPlant(p,now,z,animated){
     }
     c.restore();
   }
-  if(bloom>0&&(bloom<1||!copyBloom(p)))paintBloom(p,x,y,size,bloom,c);
+  if(bloom>0)paintBloom(p,x,y,size,bloom,c);
 }
 function nearestBank(x,y){
   let best, distance=Infinity;
@@ -722,28 +734,40 @@ function draw(t){
   const day=h<5?h+24:h, wind=animated?t/1000:0;
   const reset=1-smooth((day-27)/2);
   const plants=gardenLayout();
+  // Drop the fallback atlas once the photographic sprites can handle all stages.
+  if(animated&&botanical.naturalWidth&&atlas){atlas.width=0;atlas=null;}
   if(!animated||day<7||reset<1)releaseBlooms();
-  else if(botanical.naturalWidth&&renderedFrames>0&&drawing===null&&!particles.length&&!lifted&&!inserting&&W&&H&&
+  // During a continuous resize paint directly until the dimensions settle.
+  else if(!resized&&botanical.naturalWidth&&drawing===null&&!particles.length&&!lifted&&!inserting&&W&&H&&
           (bloomSheet?.plants!==plants||bloomSheet.count!==plants.length)){
     releaseBlooms();
     bloomSheet=cacheBlooms(plants,z);
   }
+  resized=false;
   let hitCount=0;
-  const clipped=new Set(data.cutWild);
+  const clipped=data.cutWild.length?new Set(data.cutWild):null;
   for(const f of wild){
-    if(clipped.has(f.id))continue;
+    if(clipped?.has(f.id))continue;
     const age=day-f.opens;
     if(reset<=0)break;
     if(age<-.9)continue;
-    const growth=smooth((age+.9)/1.85), bloom=smooth((age+.14)/1.05);
+    // Both curves have finished after one hour. Keep the exact opening
+    // thresholds during the first hour, including the tail of the transition.
+    const growth=age>=1?1:smooth((age+.9)/1.85), bloom=age>=1?1:smooth((age+.14)/1.05);
+    const cell=growth===1&&bloom===1&&!f.motion&&bloomSheet?.cells.get(f);
+    if(cell){
+      wildBlooms[hitCount++]=cell.hit;
+      copyBloom(cell);
+      continue;
+    }
     const lean=f.lean+(animated&&f.motion?Math.sin(wind*1.55+f.wave)*.075:0);
     const x=f.x*W,y=f.y*H,size=z*f.size*(.23+.77*growth);
     if(bloom>=.55&&reset>=.4){
       const length=56*size*(.73+.27*bloom);
-      const hit=wildBlooms[hitCount++]??={};
-      hit.f=f;hit.x=x+Math.sin(lean)*length;hit.y=y-Math.cos(lean)*length;hit.r=Math.max(8,28*size);
+      const hit=liveHits[f.id]??={f};
+      wildBlooms[hitCount++]=hit;
+      hit.x=x+Math.sin(lean)*length;hit.y=y-Math.cos(lean)*length;hit.r=Math.max(8,28*size);
     }
-    if(growth===1&&bloom===1&&reset===1&&!f.motion&&copyBloom(f))continue;
     if(botanical.naturalWidth){
       c.globalAlpha=reset*(1-bloom)*.80;
       if(bloom<1)botanicalSprite(11,x,y,size*.66,lean,f.flip);
@@ -762,8 +786,8 @@ function draw(t){
   for(const p of plants)drawPlant(p,now,z,animated);
   arrangement(t,z);
   paintLight(t,h,animated,rich);
-  particles=particles.filter(p=>t-p.t<700);
   if(particles.length){
+    particles=particles.filter(p=>t-p.t<700);
     for(const p of particles){
       const k=Math.max(0,(t-p.t)/700);
       c.globalAlpha=(1-k)*.75;oval(c,p.x+p.dx*k,p.y+p.dy*k,2.2,3.5,k*5,p.color);
@@ -927,7 +951,7 @@ function finish(id){
   if(beforeStroke&&data.flowers.length>beforeStroke.flowers.length){remember('播种',beforeStroke);persist();scheduleGrowth();}
   beforeStroke=null;
 }
-makeAtlas();gatherWildflowers();sync();
+makeRack();gatherWildflowers();sync();
 if(!storageReadable)info('旧存档无法读取，已保留原文件。当前种植暂不保存。');
 field.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
@@ -941,6 +965,7 @@ for(const name of ['pointerup','pointercancel','lostpointercapture'])window.addE
 addEventListener('blur',()=>finish());
 addEventListener('pagehide',()=>finish());
 addEventListener('resize',layout);
+reduced.addEventListener('change',requestDraw);
 function onVisibility(on){
   visible=Boolean(on);
   if(!visible || document.hidden){hover(-1,-1);finish();clearTimeout(ambient);if(frame)cancelAnimationFrame(frame);frame=0;particles=[];releaseBlooms();}
@@ -1047,6 +1072,7 @@ effects.onchange=()=>{data.settings.effects=effects.value;particles=[];persist()
 fast.onchange=()=>{data.settings.fast=fast.checked;persist();info(fast.checked?'之后播的种子约 6 秒开花。':'之后播的种子约 5 小时开花。');};
 window.meadowDesktop=(action,x,y)=>{
   if(action==='hover'){hover(x,y);return;}
+  if(action==='cancel'){endVase('desktop',false);finish('desktop');return true;}
   if(action==='escape'){stopTool();return;}
   if(action==='flush'){endVase(undefined,false);finish();return persist();}
   if(action==='tour'){toggleTour();return;}

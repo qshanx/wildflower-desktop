@@ -185,6 +185,8 @@ internal sealed class DesktopHost : Form
     }
 
     private bool desktopHover;
+    // Older independently installed gardens only understand 'up'.
+    private const string CancelPress = "if(window.meadowDesktop?.('cancel')!==true)window.meadowDesktop?.('up',0,0);";
 
     private async void OnMouse(uint message, Native.POINT point, DesktopMouse.Press? press)
     {
@@ -199,7 +201,7 @@ internal sealed class DesktopHost : Form
             if (!shell.IsEmptyDesktop(point) || !Native.ScreenToClient(Handle, ref point) || !ClientRectangle.Contains(point.X, point.Y))
             {
                 if (press != null) press.Cancelled = true;
-                if (held) { held = false; await Core.ExecuteScriptAsync(pinkGlass ? "window.meadowDesktop('cancel')" : "window.meadowDesktop('up',0,0)"); }
+                if (held) { held = false; await Core.ExecuteScriptAsync(CancelPress); }
                 if (desktopHover)
                 {
                     desktopHover = false;
@@ -252,7 +254,7 @@ internal sealed class DesktopHost : Form
             if (value)
             {
                 held = false;
-                await Core.ExecuteScriptAsync("window.meadowDesktop?.('up',0,0);window.meadowDesktop?.('visible',false);");
+                await Core.ExecuteScriptAsync(CancelPress + "window.meadowDesktop?.('visible',false);");
                 if (closing) return;
                 await ReadPageDiagnosticsAsync();
                 if (closing) return;

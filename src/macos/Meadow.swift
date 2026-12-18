@@ -46,6 +46,8 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         }
         let smoke = ProcessInfo.processInfo.arguments.contains("--smoke")
         checkingReload = ProcessInfo.processInfo.arguments.contains("--restore")
+        web.configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.meadowWebKit = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         tray.button?.image = NSImage(systemSymbolName: "leaf", accessibilityDescription: "窗外")
         let menu = NSMenu()
@@ -232,17 +234,16 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
 
     func exposedDesktop(at point: CGPoint) -> Bool {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                       kCGNullWindowID) as? [[String: Any]] else { return false }
-        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+                                                       kCGNullWindowID) as? [NSDictionary] else { return false }
         return !windows.contains { window in
-            guard let layer = window[kCGWindowLayer as String] as? Int, layer >= 0,
-                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
-            // Dock can report a display-sized transparent layer. Its controls remain outside visibleFrame.
-            if let dockPID, window[kCGWindowOwnerPID as String] as? pid_t == dockPID,
-               layer > 0, NSScreen.screens.contains(where: { $0.frame.size == rect.size }) { return false }
-            return rect.contains(point)
+            guard let layer = window[kCGWindowLayer] as? Int, layer >= 0,
+                  (window[kCGWindowAlpha] as? Double ?? 1) > 0,
+                  let bounds = window[kCGWindowBounds] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds), rect.contains(point) else { return false }
+            // Only a display-sized overlay can be the Dock's transparent layer.
+            guard layer > 0, NSScreen.screens.contains(where: { $0.frame.size == rect.size }),
+                  let owner = window[kCGWindowOwnerPID] as? pid_t else { return true }
+            return owner != NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
         }
     }
 

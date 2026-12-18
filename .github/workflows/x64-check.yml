@@ -6,7 +6,13 @@ permissions:
   contents: read
 jobs:
   auto:
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, arch: x64}
+          - {runner: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -16,6 +22,6 @@ jobs:
       - shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download update-feed -p WildflowerDesktop-0.1.9-win-x64-Setup.exe
+        run: gh release download update-feed -p WildflowerDesktop-0.1.9-win-${{ matrix.arch }}-Setup.exe
       - shell: powershell
-        run: ./tests/x64-install.ps1
+        run: ./tests/x64-install.ps1 ${{ matrix.arch }}

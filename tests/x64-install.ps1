@@ -1,10 +1,14 @@
-﻿param([string]$mode)
+﻿param([string]$arch)
+$arm=$arch -eq 'arm64'
+$platform=if($arm){'ARM64'}else{'AMD64'}
+$pe=if($arm){0xaa64}else{0x8664}
+$size=if($arm){65423597}else{67826723}
 $ErrorActionPreference='Stop'
 function note($t){Write-Host $t}
 $app="$env:LOCALAPPDATA\WildflowerDesktop\current\WildflowerDesktop.exe"
 $dir="$env:LOCALAPPDATA\WildflowerDesktopData"
-if($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or (Test-Path $app) -or (Test-Path $dir)){throw 'expected clean x64 machine'}
-note "AMD64 session=$((Get-Process -Id $PID).SessionId) explorer=$(@(Get-Process explorer -EA SilentlyContinue).Count)"
+if($env:PROCESSOR_ARCHITECTURE -ne $platform -or (Test-Path $app) -or (Test-Path $dir)){throw 'expected clean matching machine'}
+note "$platform session=$((Get-Process -Id $PID).SessionId) explorer=$(@(Get-Process explorer -EA SilentlyContinue).Count)"
 function installVerified($path,$hash,$version){
  if((Get-FileHash $path).Hash -ne $hash){throw 'installer mismatch'}
  $p=Start-Process $path '-s' -PassThru -Wait
@@ -12,16 +16,17 @@ function installVerified($path,$hash,$version){
  $v=(Get-Item $app).VersionInfo.ProductVersion
  $bytes=[IO.File]::ReadAllBytes($app)
  $machine=[BitConverter]::ToUInt16($bytes,[BitConverter]::ToInt32($bytes,60)+4)
- if($machine -ne 0x8664 -or !$v.StartsWith($version)){throw 'wrong PE or version'}
- note "Installed AMD64 $v"
+ if($machine -ne $pe -or !$v.StartsWith($version)){throw 'wrong PE or version'}
+ note "Installed $platform $v"
 }
 
 . "$PSScriptRoot\x64-ui.ps1"
-installVerified "$pwd\WildflowerDesktop-0.1.9-win-x64-Setup.exe" 'e1fbebec38c8a67cd137f26ab5099b7201330618c99778d4b7aac6d6a6d51ae8' '0.1.9'
+$oldHash=if($arm){'20cb64e1dca9d7f0a12b7c7c432eb1c4abf065a91540f63d0ad06deb6e25bdee'}else{'e1fbebec38c8a67cd137f26ab5099b7201330618c99778d4b7aac6d6a6d51ae8'}
+installVerified "$pwd\WildflowerDesktop-0.1.9-win-$arch-Setup.exe" $oldHash '0.1.9'
 
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9367'
 $packages="$env:LOCALAPPDATA\WildflowerDesktop\packages"
-$expected='A23F32270305FD41DCA6E6615577E3168414C977559CB3E83CE002039C7F01E0'
+$expected=if($arm){'5D78DD8137F108007FEA66A39CF4E593AED418226C8E760707A0FEF226B0E26B'}else{'A23F32270305FD41DCA6E6615577E3168414C977559CB3E83CE002039C7F01E0'}
 function verifySave($stage){
  node tests/check-saved-garden.mjs $stage
  if($LASTEXITCODE){throw "save mismatch $stage"}
@@ -49,7 +54,7 @@ Start-Process $app '--diagnostics'
 for($i=0;$i -lt 100;$i++){
  sleep 2
  $pkg=Get-ChildItem "$packages\*0.1.14*.nupkg"|Select-Object -First 1
- if($pkg -and $pkg.Length -eq 67826723 -and (Get-FileHash $pkg.FullName).Hash -eq $expected){break}
+ if($pkg -and $pkg.Length -eq $size -and (Get-FileHash $pkg.FullName).Hash -eq $expected){break}
 }
 if($i -eq 100){throw 'auto download not found'}
 note "Verified automatic download $($pkg.Name) SHA256 $expected"

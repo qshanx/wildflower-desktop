@@ -117,3 +117,5 @@
 - [对照数据与复测方法](PERFORMANCE.md)。360 株的原生 Mac 预览中，白天与夜间 CPU 占单核比例分别相对下降 5.2% 和 6.4%，内存中位数分别减少 5.9 和 1.5 MiB。4K 浏览器测试中，粉暮和雨夜每帧 CPU 时间分别减少 17.1% 和 21.6%。池塘浏览器 CPU 受测量次序影响。
 - 对比 0.1.12 本地版，池塘 77 帧、雨窗 36 张截图和 Mac 预览 6 组同刻快照无像素差异。Mac 独立应用通过播种、剪花、插瓶及重开恢复。[双端候选构建](https://github.com/qshanx/wildflower-desktop/actions/runs/50223588221)通过，含 14 组模拟主题更新与 7 项浏览器回归。
 - Windows 内置池塘 0.1.2 防止首次安装后被旧清单覆盖，已有独立主题仍可使用原版本。仅手动下载预览，未向正式更新源推送。Windows 桌面与非空存档升级、Mac 真桌面复验、正式签名及公证仍待完成。
+- [性能优化 PR #2](https://github.com/qshanx/wildflower-desktop/pull/2) 合入 `948b04b`。[Windows x64 与 ARM64](https://github.com/qshanx/wildflower-desktop/releases/tag/v0.1.13-preview.1) 和 [Mac 通用 DMG](https://github.com/qshanx/wildflower-desktop/releases/tag/mac-v0.1.13-preview.1) 均由该提交生成并标记为预览。已回下载核对服务器 SHA256、随包校验文件、Windows 更新索引和程序架构、Mac 映像与临时签名。两端 7 个主题文件与源码一致，Windows HTML 仅有换行符差异。
+- [独立池塘候选包](https://github.com/qshanx/wildflower-desktop/actions/runs/50224467190) 的 4 个文件、清单与校验值已核对，发布任务已跳过。预览发布前后正式源的 12 个文件名和 SHA256 一致。

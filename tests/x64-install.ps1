@@ -73,7 +73,13 @@ for($i=0;$i -lt 90;$i++){
 }
 if($i -eq 90){throw 'automatic installation or automatic relaunch failed'}
 checkVersion '0.1.14'
-if(@(buttons '应用到桌面').Count -ne 4){throw 'new library missing'}
+for($i=0;$i -lt 20;$i++){
+ sleep 2
+ $cards=@(buttons '应用到桌面').Count
+ note "library cards=$cards"
+ if($cards -eq 4){break}
+}
+if($cards -ne 4){throw 'new library missing'}
 note 'Automatic install and relaunch confirmed'
 click '应用到桌面' 0
 sleep 9

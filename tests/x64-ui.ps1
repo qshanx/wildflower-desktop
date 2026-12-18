@@ -19,6 +19,8 @@ public class W{
  [DllImport("user32.dll")] public static extern bool GetCursorPos(out Pt p);
  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Pt p);
  [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h,StringBuilder b,int n);
+ [DllImport("user32.dll")] public static extern void keybd_event(byte vk,byte scan,uint flags,UIntPtr extra);
+ public static void Desktop(){keybd_event(91,0,0,UIntPtr.Zero);keybd_event(68,0,0,UIntPtr.Zero);keybd_event(68,0,2,UIntPtr.Zero);keybd_event(91,0,2,UIntPtr.Zero);}
  public static string Info(){Pt p;if(!GetCursorPos(out p))return "cursor unavailable";var b=new StringBuilder(100);GetClassName(WindowFromPoint(p),b,100);return p.X+","+p.Y+" "+b;}
  public delegate bool CB(IntPtr h,IntPtr l);
  [DllImport("user32.dll")]static extern bool EnumWindows(CB c,IntPtr l);
@@ -81,6 +83,20 @@ function plant($n) {
  $r=$x-[math]::Min(65.0,0.04*$x)
  $w=[math]::Max(140.0,[math]::Min(176.0,0.12*$x))
  $top=$y-[math]::Max(68.0,0.08*$y)-$w*.59
+ [void][W]::SetCursorPos(942,646)
+ sleep 1
+ for($attempt=0;$attempt -lt 5;$attempt++){
+  $target=[W]::Info()
+  note "desktop target=$target"
+  if($target -match 'SysListView32'){break}
+  Add-Type -AssemblyName System.Windows.Forms
+  [Windows.Forms.SendKeys]::SendWait('{ESC}')
+  sleep 1
+  if([W]::Info() -notmatch 'SysListView32'){[W]::Desktop()}
+  sleep 4
+ }
+ if([W]::Info() -notmatch 'SysListView32'){throw 'desktop obscured'}
+ sleep 2
  tap 942 646
  tap 852 503
  sleep 1

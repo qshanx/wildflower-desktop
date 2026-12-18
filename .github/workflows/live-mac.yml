@@ -1,0 +1,49 @@
+name: Verify live Sparkle update
+on:
+  push:
+    branches: [codex/mac-live-delta-check]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          root=https://github.com/qshanx/wildflower-desktop/releases/download
+          for i in {1..60}; do
+            if curl -fsSL --max-time 15 "$root/mac-preview-feed/mac-appcast.xml" | grep -q 'version>209<'; then break; fi
+            sleep 20
+          done
+          curl --retry 3 -fsSL "$root/mac-preview-feed/mac-appcast.xml" | grep -q 'version>209<'
+          curl --retry 3 -fsSL "$root/mac-free-0.1.19-208/WildflowerDesktop-mac-free-0.1.19-208.zip" -o old.zip
+          echo '6c9af806219c2faae6fd8f005880f7175b13449ec76365e6ad1db4e57721767e  old.zip' | shasum -a 256 -c -
+          mkdir -p "$HOME/Applications"
+          ditto -x -k old.zip "$HOME/Applications"
+          app="$HOME/Applications/窗外.app"
+          exe="$app/Contents/MacOS/Meadow"
+          export MEADOW_CAPTURE="$RUNNER_TEMP/test.png"
+          "$exe" --smoke | grep 'WebKit passed'
+          "$exe" --update-probe > probe.log 2>&1 &
+          pid=$!
+          for i in {1..60}; do
+            sleep 1
+            find "$HOME/Library/Caches/local.wildflower.meadow" -name '*.delta' -print 2>/dev/null | grep -q delta && echo 'Observed Sparkle delta' || true
+          done
+          grep 'Update probe loaded garden' probe.log
+          swift -e 'import AppKit; guard let app=NSRunningApplication(processIdentifier: Int32(CommandLine.arguments[1])!), app.bundleIdentifier=="local.wildflower.meadow", app.terminate() else {exit(1)}' "$pid"
+          wait "$pid" || true
+          for i in {1..60}; do
+            sleep 2
+            if [[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist" 2>/dev/null)" == 209 ]]; then break; fi
+          done
+          /usr/bin/log show --last 5m --info --predicate 'subsystem CONTAINS[c] "sparkle"' | grep -Ei 'delta|archive|signature|failed' | sed -E 's@/Users/[^ ]+@[path]@g' |tail -10 || true
+          test "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" = 209
+          codesign --verify --deep --strict "$app"
+          "$exe" --restore | grep 'WebKit passed'
+          curl --retry 3 -fsSL "$root/mac-free-0.1.20-209/WildflowerDesktop-mac-free-0.1.20-209.zip" -o new.zip
+          ditto -x -k new.zip reference
+          diff --no-dereference -qr "$app" reference/窗外.app
+          echo 'Live 208 to 209 and garden restore passed'

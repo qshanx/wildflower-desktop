@@ -17,6 +17,18 @@
 
 程序按设置下载并在下次启动安装。主题由宿主切换资源。Mac 正式发布仍走签名、公证和 Sparkle 流程，见 [执行记录](EXECUTION.md)。
 
-## 发布 Mac 预览
+## 发布不带更新器的 Mac 预览
 
 在 [Mac preview](https://github.com/qshanx/wildflower-desktop/actions/workflows/mac-preview.yml) 选择 main，输入未使用的三段版本号。推送 Windows 预览标签也会同时触发 Mac 构建。两个平台分别发布，Mac 使用独立的 mac-v 版本标签与校验文件。DMG 包含 Intel 和 Apple 芯片两种架构，临时签名，不改动正式自动更新源。
+
+## Mac 免费自动更新通道
+
+公开下载请使用 mac-free 系列。独立的 mac-preview-feed 只服务该通道。普通 mac-v 预览不带更新器。开发者签名和公证版继续保留独立的 update-feed。
+
+在持有 wildflower-desktop Sparkle 项目密钥的 Mac 上，从干净的已推送提交构建。用官方 Sparkle 2.11.0 压缩包解压到 artifacts/sparkle-2.11.0 或设置 WILDFLOWER_SPARKLE_DIR。密钥留在本机钥匙串，切勿提交。版本号与构建号均须递增。
+
+1. 运行 `bash scripts/mac-free.sh 0.1.17 205` 生成双架构 DMG、更新 ZIP、签名清单与校验文件。示例版本仅用于说明。
+2. 本机验证后在同一提交运行 `bash scripts/mac-free.sh 0.1.17 205 --publish`。脚本校验更新签名，发布预览，回下载核对文件，再更新远端清单。随后将 README 中 Mac 下载地址换成已验证的新 DMG。
+3. 旧版检查并下载更新，退出后核对原路径版本与花园。自动检查默认间隔 6 小时。首次安装受 macOS 安全策略约束，临时签名不能代替 Apple 公证。
+
+2026-12-18 在 Apple 芯片 Mac 上用 curl 下载公开 DMG，校验、挂载并复制到隔离应用目录。0.1.15（203）运行 WebKit 播种与重开测试。通过 --update-probe 立即触发 Sparkle 后台检查，实际下载 0.1.16（204）并验证 EdDSA，正常退出后原路径升级至 204。重新启动核对花瓶、灯笼和设置，27 株测试花所在存档哈希不变，主程序与独立下载的 204 安装包一致。未覆盖浏览器隔离标记下首次放行、等待完整定时间隔或 Intel 真机。

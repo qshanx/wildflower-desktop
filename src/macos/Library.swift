@@ -135,10 +135,12 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
     }
 
     private func download(_ id:String,_ item:Item) {
-        guard id != "pond", let kind = item["kind"] as? String, ["rain","pink","video"].contains(kind),
+        let revision = item["revision"] as? String ?? "main"
+        guard revision == "main" || revision.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil,
+              id != "pond", let kind = item["kind"] as? String, ["rain","pink","video"].contains(kind),
               let path = item["path"] as? String, path.range(of:"^[a-z0-9-]+/[a-z0-9-]+[.](jpg|mp4)$",options:.regularExpression) != nil,
               let version = item["version"] as? Int, version > (installed[id]?["version"] as? Int ?? 0),
-              let url = URL(string:"https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/themes/"+path) else {
+              let url = URL(string:"https://raw.githubusercontent.com/qshanx/wildflower-desktop/\(revision)/themes/"+path) else {
             state("插件信息不完整"); return
         }
         busy = true

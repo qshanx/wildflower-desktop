@@ -8,6 +8,7 @@ namespace WildflowerDesktop;
 
 internal sealed partial class ManagerForm
 {
+    private const int BundledTianchiVersion = 2;
     private const string StoreOrigin = "https://library.wildflower.local";
     private readonly WebView2 store = new() { Dock = DockStyle.Fill };
     private static readonly string StorePath = Path.Combine(AppContext.BaseDirectory, "library");
@@ -47,7 +48,8 @@ internal sealed partial class ManagerForm
                 try
                 {
                     var item = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(dir,"plugin.json")));
-                    if (item.GetProperty("id").GetString() == id && item.GetProperty("version").GetInt32() > 0)
+                    var bundled = id == "tianchi" ? BundledTianchiVersion : 0;
+                    if (item.GetProperty("id").GetString() == id && item.GetProperty("version").GetInt32() > bundled)
                         plugins[id] = item;
                 }
                 catch { /* Incomplete local downloads are not installed. */ }
@@ -101,7 +103,7 @@ internal sealed partial class ManagerForm
     {
         if (!libraryReady || IsDisposed || store.IsDisposed || downloading) return;
         string[] bundled = ["pond","rain","pink","tianchi"];
-        var versions = bundled.ToDictionary(id=>id, _=>1);
+        var versions = bundled.ToDictionary(id=>id, id=>id == "tianchi" ? BundledTianchiVersion : 1);
         foreach (var (id,t) in plugins) versions[id] = t.GetProperty("version").GetInt32();
         var state = new {
             version = typeof(ManagerForm).Assembly.GetName().Version?.ToString(3), catalog,

@@ -61,7 +61,8 @@ function media(t,mini){
  if(video){
   el.muted=true;el.loop=true;el.autoplay=true;el.playsInline=true;el.controls=!mini
   el.dataset.id=t.id
-  el.dataset.fallback=raw+'themes/'+t.path
+  const source=/^[0-9a-f]{40}$/.test(t.revision)?raw.replace(/main\/$/,t.revision+'/'):raw
+  el.dataset.fallback=source+'themes/'+t.path
   if(installed(t)&&(!mini||!window.webkit?.messageHandlers?.library)){
    if(window.webkit?.messageHandlers?.library)send('media',t)
    else el.src=(s.local.some(x=>x.id===t.id)?'https://media.wildflower.local/'+t.id+'/':'https://builtin.wildflower.local/')+'tianchi.mp4'

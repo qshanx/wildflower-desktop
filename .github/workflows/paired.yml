@@ -1,0 +1,104 @@
+name: Paired desktop release
+on:
+  push:
+    branches: [main, codex/paired-updates]
+    paths:
+      - 'src/**'
+      - 'themes/**'
+      - 'assets/**'
+      - 'library/**'
+      - 'scripts/build-mac.sh'
+      - 'scripts/release/**'
+      - '.github/workflows/paired.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: paired-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+      build: ${{ steps.select.outputs.build }}
+      previous: ${{ steps.select.outputs.previous }}
+      mac: ${{ steps.select.outputs.mac }}
+      oldbuild: ${{ steps.select.outputs.oldbuild }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/plan.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseline
+          path: baseline/
+  windows:
+    needs: plan
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+  desktop:
+    needs: [plan, windows]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, arch: x64}
+          - {runner: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 16
+    env:
+      V: ${{ needs.plan.outputs.version }}
+      PREVIOUS: ${{ needs.plan.outputs.previous }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v${{ needs.plan.outputs.previous }}-preview.1
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/release/windows-test.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-${{ needs.plan.outputs.version }}-${{ matrix.arch }}
+          path: feed
+      - shell: powershell
+        run: ./tests/windows-upgrade.ps1 $env:ARCH
+  mac:
+    needs: plan
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      V: ${{ needs.plan.outputs.version }}
+      BUILD: ${{ needs.plan.outputs.build }}
+      OLD: ${{ needs.plan.outputs.oldbuild }}
+      MAC: ${{ needs.plan.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/release/sparkle.sh
+      - run: bash scripts/release/mac-build.sh
+      - run: bash scripts/release/mac-test.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-candidate
+          path: |
+            mac/*-${{ needs.plan.outputs.build }}.zip
+            mac/*.dmg

@@ -4,7 +4,7 @@ namespace WildflowerDesktop;
 
 internal enum WallpaperTheme { Pond, Rain, PinkRain, Tianchi }
 
-internal sealed class ManagerForm : Form
+internal sealed partial class ManagerForm : Form
 {
     private readonly ThemeStore themes = new();
     private readonly ProgramUpdates updates = new();
@@ -46,7 +46,7 @@ internal sealed class ManagerForm : Form
         Font = new Font("Microsoft YaHei UI", 9);
         ForeColor = Ink;
         BackColor = Paper;
-        ClientSize = new Size(890, 505); MinimumSize = new Size(350, 420);
+        ClientSize = new Size(1080, 730); MinimumSize = new Size(350, 420);
         StartPosition = FormStartPosition.CenterScreen;
         var library = AddPage("壁纸库");
         library.Controls.Add(new Label {
@@ -92,7 +92,11 @@ internal sealed class ManagerForm : Form
         settings.Controls.Add(updatesPanel);
         settings.Controls.Add(updateStatus);
         Controls.Add(pages);
-        try { if (File.Exists(settingsPath)) { var saved = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath)); automatic.Checked = saved?.AutomaticUpdates ?? true; restoreDesktop = saved?.DesktopApplied ?? false; activeTheme = saved?.TianchiTheme == true ? WallpaperTheme.Tianchi : saved?.PinkRainTheme == true ? WallpaperTheme.PinkRain : saved?.RainTheme == true ? WallpaperTheme.Rain : WallpaperTheme.Pond; } }
+        LoadLibraryFiles();
+        Shown += async (_, _) => await OpenStoreAsync();
+        updateStatus.TextChanged += (_, _) => SendState();
+        status.TextChanged += (_, _) => SendState();
+        try { if (File.Exists(settingsPath)) { var saved = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath)); currentPlugin = saved?.Plugin is string id && plugins.ContainsKey(id) ? id : null; automatic.Checked = saved?.AutomaticUpdates ?? true; restoreDesktop = saved?.DesktopApplied ?? false; activeTheme = saved?.TianchiTheme == true ? WallpaperTheme.Tianchi : saved?.PinkRainTheme == true ? WallpaperTheme.PinkRain : saved?.RainTheme == true ? WallpaperTheme.Rain : WallpaperTheme.Pond; } }
         catch (Exception) { automatic.Checked = false; status.Text = "设置未能读取，自动更新已暂停，可以继续使用主题。"; }
         automatic.CheckedChanged += (_, _) =>
         {
@@ -107,7 +111,7 @@ internal sealed class ManagerForm : Form
         menu.Items.Add("应用雨夜窗台", null, async (_, _) => await RunAsync(() => ShowThemeAsync(WallpaperTheme.Rain)));
         menu.Items.Add("应用天池晨风", null, async (_, _) => await RunAsync(() => ShowThemeAsync(WallpaperTheme.Tianchi)));
         menu.Items.Add("恢复系统壁纸", null, async (_, _) => await RunAsync(StopThemeAsync));
-        menu.Items.Add("检查更新", null, async (_, _) => { OpenLibrary(); pages.SelectedIndex = 1; await CheckUpdatesAsync(false); });
+        menu.Items.Add("检查更新", null, async (_, _) => { OpenLibrary(); pages.SelectedIndex = 1; if (libraryReady) await store.CoreWebView2.ExecuteScriptAsync("go(3)"); await CheckUpdatesAsync(false); });
         menu.Items.Add("退出", null, async (_, _) => await RunAsync(async () => { await StopThemeAsync(); quitting = true; Close(); }));
         tray = new NotifyIcon { Icon = brandIcon, Text = "窗外", Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => OpenLibrary();
@@ -138,7 +142,7 @@ internal sealed class ManagerForm : Form
                 return Task.CompletedTask;
             });
             if (restarting || IsDisposed) return;
-            if (restoreDesktop) await RunAsync(() => ShowThemeAsync(activeTheme));
+            if (restoreDesktop) await RunAsync(() => ShowThemeAsync(activeTheme, currentPlugin));
             if (automatic.Checked) await CheckUpdatesAsync(true);
         };
         FormClosing += (_, e) => { if (!quitting && e.CloseReason == CloseReason.UserClosing && host is { IsDesktop: true }) { e.Cancel = true; ClosePreview(); Hide(); } };
@@ -238,6 +242,7 @@ internal sealed class ManagerForm : Form
             SetUsage(tianchiUsage, activeTheme == WallpaperTheme.Tianchi ? current : "未应用");
             restore.Enabled = host is { IsDesktop: true };
             operations.Release();
+            SendState();
         }
     }
     private async Task PreviewThemeAsync(WallpaperTheme theme)
@@ -256,19 +261,26 @@ internal sealed class ManagerForm : Form
         preview = null;
         previous?.Close();
     }
-    private string ThemeDirectory(WallpaperTheme theme) => theme != WallpaperTheme.Pond
+    private string ThemeDirectory(WallpaperTheme theme) => currentPlugin != null && theme == activePluginKind
+        ? PluginDirectory(currentPlugin) : theme != WallpaperTheme.Pond
         ? Path.Combine(AppContext.BaseDirectory, "themes", theme == WallpaperTheme.Tianchi ? "tianchi" : "rain-window") : themes.ActiveDirectory;
 
-    private async Task ShowThemeAsync(WallpaperTheme theme)
+    private async Task ShowThemeAsync(WallpaperTheme theme, string? plugin = null)
     {
         ClosePreview();
         var previous = host is { IsDesktop: true };
         var previousTheme = activeTheme;
         if (host is { CanFlush: true }) await host.FlushAsync();
         ReleaseHost();
+        var previousPlugin = currentPlugin;
+        var previousKind = activePluginKind;
+        currentPlugin = plugin;
+        activePluginKind = theme;
         try { await StartHostAsync(true, theme); }
         catch
         {
+            currentPlugin = previousPlugin;
+            activePluginKind = previousKind;
             if (previous) await StartHostAsync(true, previousTheme);
             throw;
         }
@@ -289,6 +301,7 @@ internal sealed class ManagerForm : Form
         try
         {
             await candidate.LoadThemeAsync(ThemeDirectory(theme), theme);
+            if (theme == WallpaperTheme.Tianchi) await candidate.SetPlaybackAsync(speeds.GetValueOrDefault(currentPlugin ?? "tianchi", 1));
             host = candidate;
             status.Text = theme == WallpaperTheme.Tianchi ? (desktop ? "天池晨风已应用到主屏幕。" : "正在预览天池晨风。") : desktop ? (theme == WallpaperTheme.Pond ? "已应用池塘花园。回到桌面，左键开篮、选花、点草地。" : "已应用到主屏幕。回到桌面，左键点玻璃。") : "预览中。应用后可在真实桌面种花。";
         }
@@ -386,8 +399,8 @@ internal sealed class ManagerForm : Form
     {
         Directory.CreateDirectory(DesktopHost.DataDirectory);
         var staged = settingsPath + ".tmp";
-        File.WriteAllText(staged, JsonSerializer.Serialize(new AppSettings(automatic.Checked, restoreDesktop, activeTheme is WallpaperTheme.Rain or WallpaperTheme.PinkRain, activeTheme == WallpaperTheme.PinkRain, activeTheme == WallpaperTheme.Tianchi)));
+        File.WriteAllText(staged, JsonSerializer.Serialize(new AppSettings(automatic.Checked, restoreDesktop, activeTheme is WallpaperTheme.Rain or WallpaperTheme.PinkRain, activeTheme == WallpaperTheme.PinkRain, activeTheme == WallpaperTheme.Tianchi, currentPlugin)));
         File.Move(staged, settingsPath, true);
     }
-    private sealed record AppSettings(bool AutomaticUpdates, bool DesktopApplied = false, bool RainTheme = false, bool PinkRainTheme = false, bool TianchiTheme = false);
+    private sealed record AppSettings(bool AutomaticUpdates, bool DesktopApplied = false, bool RainTheme = false, bool PinkRainTheme = false, bool TianchiTheme = false, string? Plugin = null);
 }

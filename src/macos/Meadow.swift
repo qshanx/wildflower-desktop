@@ -8,14 +8,18 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     let preview = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 690),
                            styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
     let desktop = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
-    var web: WKWebView = {
+    var web = Meadow.wallpaperView(frame: .zero)
+
+    static func wallpaperView(frame: NSRect) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = .audio
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.meadowWebKit = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if #available(macOS 14, *), ProcessInfo.processInfo.arguments.contains("--update-probe") {
             config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "7AEBA73C-17FC-46E2-8CAC-900337EEB915")!)
         }
-        return WKWebView(frame: .zero, configuration: config)
-    }()
+        return WKWebView(frame: frame, configuration: config)
+    }
     lazy var library = Library(self)
     var tray: NSStatusItem!
     var desktopItem: NSMenuItem!
@@ -209,17 +213,16 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
 
     func exposedDesktop(at point: CGPoint) -> Bool {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                       kCGNullWindowID) as? [[String: Any]] else { return false }
-        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+                                                       kCGNullWindowID) as? [NSDictionary] else { return false }
         return !windows.contains { window in
-            guard let layer = window[kCGWindowLayer as String] as? Int, layer >= 0,
-                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
-            // Dock can report a display-sized transparent layer. Its controls remain outside visibleFrame.
-            if let dockPID, window[kCGWindowOwnerPID as String] as? pid_t == dockPID,
-               layer > 0, NSScreen.screens.contains(where: { $0.frame.size == rect.size }) { return false }
-            return rect.contains(point)
+            guard let layer = window[kCGWindowLayer] as? Int, layer >= 0,
+                  (window[kCGWindowAlpha] as? Double ?? 1) > 0,
+                  let bounds = window[kCGWindowBounds] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds), rect.contains(point) else { return false }
+            // Only a display-sized overlay can be the Dock's transparent layer.
+            guard layer > 0, NSScreen.screens.contains(where: { $0.frame.size == rect.size }),
+                  let owner = window[kCGWindowOwnerPID] as? pid_t else { return true }
+            return owner != NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
         }
     }
 

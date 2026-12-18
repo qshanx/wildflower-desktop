@@ -225,9 +225,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
         }
     }
     private func validate(_ id:String,_ item:Item,_ folder:URL,_ done:@escaping(Bool,WKWebView)->Void) {
-        let config = WKWebViewConfiguration()
-        config.mediaTypesRequiringUserActionForPlayback = .audio
-        let next = WKWebView(frame:NSRect(x:0,y:0,width:640,height:400),configuration:config)
+        let next = Meadow.wallpaperView(frame: NSRect(x:0,y:0,width:640,height:400))
         let kind = item["kind"] as? String
         let file = kind == "video" ? "tianchi.html" : kind == "pond" ? "flower-meadow.html" : "rain-window.html"
         var parts = URLComponents(url:folder.appendingPathComponent(file),resolvingAgainstBaseURL:true)!

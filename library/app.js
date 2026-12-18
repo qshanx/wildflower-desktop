@@ -1,8 +1,9 @@
 'use strict'
 const $=id=>document.getElementById(id)
-const pages=['壁纸商店','我的壁纸','我的收藏','更新中心','软件设置']
-const icons=['M3 10h18L18 4H6z M5 11v9h14v-9 M10 20v-6h4v6','M3 5h18v14H3z M3 17l6-6 4 4 3-3 5 5 M15 9h1','M12 21 4 13C-2 5 7 1 12 7c5-6 14-2 8 6Z','M20 10a8 8 0 1 0-1 7 M20 4v6h-6','M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2 M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0']
+const pages=['壁纸商店','我的壁纸','我的收藏','软件设置']
+const icons=['M3 10h18L18 4H6z M5 11v9h14v-9 M10 20v-6h4v6','M3 5h18v14H3z M3 17l6-6 4 4 3-3 5 5 M15 9h1','M12 21 4 13C-2 5 7 1 12 7c5-6 14-2 8 6Z','M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2 M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0']
 const raw='https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/'
+let directoryStatus='正在检查壁纸更新…'
 let s,tab=0,filter='全部',busy='',remote=[],timer,hover
 const search=document.querySelector('input')
 function send(action,item={},value=null){
@@ -18,9 +19,9 @@ function button(text,fn,cls){
 }
 function go(i){tab=i;filter='全部';search.value='';render()}
 const nav=pages.map((title,i)=>{
- const b=i===4?$('settings'):button(title,()=>go(i))
+ const b=i===3?$('settings'):button(title,()=>go(i))
  b.insertAdjacentHTML('afterbegin','<svg width="18" height="18" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" d="'+icons[i]+'"/></svg>')
- if(i!==4)document.querySelector('nav').append(b)
+ if(i!==3)document.querySelector('nav').append(b)
  else b.onclick=()=>go(i)
  return b
 })
@@ -125,14 +126,14 @@ function render(){
  stopHover()
  const all=catalog(),updates=all.filter(upgrade)
  nav.forEach((b,i)=>b.classList.toggle('on',i===tab))
- nav[3].lastChild.textContent=pages[3]+(updates.length||s.pending?' •':'')
- $('grid').replaceChildren();$('panel').replaceChildren();$('filters').replaceChildren()
+ nav[3].classList.toggle('has-update',!!(updates.length||s.pending))
+ $('tips').replaceChildren();$('grid').replaceChildren();$('panel').replaceChildren();$('filters').replaceChildren()
  $('version').textContent='版本 '+s.version
  document.querySelector('h1').textContent=pages[tab]
- search.hidden=tab>2;$('refresh').hidden=tab===4
+ search.hidden=tab>2;$('refresh').hidden=tab===3
  $('stop').hidden=!s.active
  status(s.message||(s.active?'正在使用 · '+all.find(t=>t.id===s.active)?.name:'选择壁纸预览，喜欢就应用到桌面。'))
- if(tab>=3){
+ if(tab===3){
   const box=node('div',null,'box'),row=node('div',null,'row')
   row.append(node('h2','窗外 '+s.version))
   const check=button('检查更新',()=>{send('check');refresh()},'outline')
@@ -143,14 +144,14 @@ function render(){
   label.prepend(auto)
   box.append(row,node('p',s.updater?s.update||'程序更新与壁纸下载分开管理。':'此构建未包含程序更新器。'),label)
   $('panel').append(box)
-  if(tab===4){
-   const tips=node('div',null,'box')
-   tips.append(node('h2','壁纸与存档'),node('p','在视频预览中调整播放速度。池塘的画质和生长速度在花园右下角设置。移除下载不清除存档。'))
-   $('panel').append(tips)
-  }else{
-   $('panel').append(node('h2','壁纸更新'),node('p',updates.length?'选择要更新的壁纸。':'暂无待更新的壁纸。'))
-   $('grid').append(...updates.map(card))
-  }
+  const walls=node('div',null,'box'),wallRow=node('div',null,'row')
+  wallRow.append(node('h2','壁纸更新'),button('刷新目录',refresh,'outline'))
+  walls.append(wallRow,node('p',updates.length?'选择要更新的壁纸。':directoryStatus))
+  const tips=node('div',null,'box')
+  tips.append(node('h2','壁纸与存档'),node('p','在视频预览中调整播放速度。池塘的画质和生长速度在花园右下角设置。移除下载不清除存档。'))
+  $('panel').append(walls)
+  $('grid').append(...updates.map(card))
+  $('tips').append(tips)
   return
  }
  for(const f of ['全部','互动养成','雨景','自然视频'])$('filters').append(button(f,()=>{filter=f;render()},filter===f?'on':''))
@@ -159,13 +160,20 @@ function render(){
  if(!list.length)$('grid').append(node('p',tab===2?'还没有匹配的收藏，点壁纸旁的爱心即可收藏。':'没有匹配的壁纸。'))
 }
 async function refresh(){
+ directoryStatus='正在检查壁纸更新…'
+ if(tab===3)render()
  try{
   const r=await fetch(raw+'library/catalog.json',{cache:'no-store',signal:AbortSignal.timeout(10000)})
   if(!r.ok)throw Error()
   const arr=await r.json()
   remote=arr.filter(t=>/^[a-z][a-z0-9-]{0,39}$/.test(t.id)&&['rain','pink','video'].includes(t.kind)&&Number.isSafeInteger(t.version)&&typeof t.name==='string'&&typeof t.description==='string'&&/^[a-z0-9-]+\/[a-z0-9-]+\.(jpg|mp4)$/.test(t.path)&&/^[a-f0-9]{64}$/.test(t.sha))
+  directoryStatus='暂无待更新的壁纸。'
   render()
- }catch{if(!busy)status('在线目录暂不可用，仍可使用本地壁纸。')}
+ }catch{
+  directoryStatus='在线目录暂不可用，仍可使用本地壁纸。'
+  if(tab===3)render()
+  else if(!busy)status(directoryStatus)
+ }
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stopHover();$('viewer').close()}

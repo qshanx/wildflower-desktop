@@ -13,3 +13,8 @@ article{box-shadow:0 3px 12px #10251906}.cover{position:relative;width:100%;aspe
 dialog{padding:20px;max-width:95vw}dialog::backdrop{background:#0e201c91}#viewer{padding:0;width:min(1040px,94vw)}#screen{height:min(59vw,72vh);background:#111}#actions{padding:15px;flex-wrap:wrap}#actions b{margin-right:auto}form{justify-content:flex-end}
 @media(max-width:840px){body{grid-template-columns:139px 1fr}main{padding:18px}#grid{grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));gap:12px}aside button{padding:10px 6px}.body{padding:10px}input{width:135px}}
 @media(max-width:610px){body{display:flex;flex-direction:column}aside{padding:6px;flex-direction:row;overflow-x:auto;flex:none}nav{display:flex}aside svg,.brand,aside small{display:none}aside button{width:auto}main{flex:1}h1{font-size:19px}footer{padding:7px}header{flex-wrap:wrap}}
+
+#settings.has-update::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--a);margin-left:auto}
+#grid:not(:empty)+#tips{margin-top:14px}
+.box label{display:flex;align-items:center;gap:7px;cursor:pointer;margin-top:14px}
+.box input[type=checkbox]{margin:0;width:16px;height:16px}

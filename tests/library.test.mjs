@@ -58,7 +58,12 @@ test('library preview leaves the garden alone and accepts only supported media',
     assert.equal(await page.locator('article').count(),3);
     await page.getByRole('searchbox').fill('粉暮');
     assert.equal(await page.locator('article').count(),1);
-    await page.getByText('更新中心',{exact:false}).click();
+    assert.equal(await page.getByText('更新中心').count(),0);
+    assert.equal(await page.locator('#settings.has-update').count(),1);
+    await page.locator('#settings').click();
+    await page.getByRole('button',{name:'检查更新'}).waitFor();
+    assert.equal(await page.getByRole('checkbox').isChecked(),true);
+    await page.getByText('壁纸与存档',{exact:true}).waitFor();
     assert.match(await page.locator('article').innerText(),/雨夜窗台/);
   }finally{await browser.close()}
 });

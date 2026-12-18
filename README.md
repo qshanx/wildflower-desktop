@@ -14,7 +14,13 @@
 
 Windows 版采用轻量原生宿主与系统 WebView2；软件与主题资源独立更新，GitHub Releases 提供下载，个人花园只保存在本机。未来更多主题使用同一安装入口。
 
-在 Mac 上运行 `bash scripts/build-mac.sh`，生成 `artifacts/macos/窗外.app`，打开即可试玩。脚本也接受输出路径和 Bundle ID，可构建独立测试副本。
+## 下载窗外 Mac 0.1.11 预览版
+
+[下载 Mac 通用安装包（DMG）](https://github.com/qshanx/wildflower-desktop/releases/download/mac-v0.1.11-preview.1/WildflowerDesktop-mac-0.1.11-preview.dmg) · macOS 14 及以上，支持 Apple 芯片和 Intel。
+
+打开 DMG，把「窗外」拖进「应用程序」。此预览版仅有临时签名，未经 Apple 公证，系统可能阻止打开。暂不支持应用内自动更新。
+
+从源码构建时，在 Mac 上运行 `bash scripts/build-mac.sh`，生成 `artifacts/macos/窗外.app`，打开即可试玩。脚本也接受输出路径和 Bundle ID，可构建独立测试副本。
 
 - [产品需求与实现状态](docs/PRD.md)
 - [架构与更新边界](ARCHITECTURE.md)

@@ -16,3 +16,7 @@
 记录验收结果后，以相同参数再次运行，在 acceptance 填入已验收的摘要。文件变化会终止发布。程序先上传安装包和更新包，再替换对应架构索引。主题先发布 ZIP，再替换 theme.json。发生网络中断时分别核对两个架构的索引，部分更新不会自动回滚。
 
 程序按设置下载并在下次启动安装。主题由宿主切换资源。Mac 正式发布仍走签名、公证和 Sparkle 流程，见 [执行记录](EXECUTION.md)。
+
+## 发布 Mac 预览
+
+在 [Mac preview](https://github.com/qshanx/wildflower-desktop/actions/workflows/mac-preview.yml) 选择 main，输入未使用的三段版本号。推送 Windows 预览标签也会同时触发 Mac 构建。两个平台分别发布，Mac 使用独立的 mac-v 版本标签与校验文件。DMG 包含 Intel 和 Apple 芯片两种架构，临时签名，不改动正式自动更新源。

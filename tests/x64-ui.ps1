@@ -27,7 +27,7 @@ public class W{
  var window=WindowFromPoint(pt);
  int id;GetWindowThreadProcessId(window,out id);
  string name=System.Diagnostics.Process.GetProcessById(id).ProcessName;
- if((name=="explorer" && Info().EndsWith("UserOOBEWindowClass"))||name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
+ if(Info().EndsWith("ConsoleWindowClass")||(name=="explorer" && Info().EndsWith("UserOOBEWindowClass"))||name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
  ShowWindow(GetAncestor(window,2),6);}
  return name;
  }
@@ -95,7 +95,7 @@ function plant($n) {
  $top=$y-[math]::Max(68.0,0.08*$y)-$w*.59
  [void][W]::SetCursorPos(942,646)
  sleep 1
- for($attempt=0;$attempt -lt 5;$attempt++){
+ for($attempt=0;$attempt -lt 10;$attempt++){
   $target=[W]::Info()
   note "desktop target=$target"
   if($target -match 'SysListView32'){break}
@@ -103,7 +103,7 @@ function plant($n) {
   Add-Type -AssemblyName System.Windows.Forms
   [Windows.Forms.SendKeys]::SendWait('{ESC}')
   sleep 1
-  if([W]::Info() -notmatch 'SysListView32'){[W]::Desktop()}
+  (New-Object -ComObject Shell.Application).MinimizeAll()
   sleep 4
  }
  if([W]::Info() -notmatch 'SysListView32'){throw 'desktop obscured'}

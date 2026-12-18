@@ -57,31 +57,38 @@ jobs:
         run: |
           dotnet tool install --global vpk --version 1.2.161
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $rid = 'win-${{ matrix.arch }}'
-          $dir = "artifacts/releases/${{ matrix.arch }}"
-          $feed = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/update-feed"
-          $index = Invoke-RestMethod "$feed/releases.$rid.json"
-          $base = $index.Assets | Where-Object Type -eq Full | Sort-Object { [version]$_.Version } -Descending | Select-Object -First 1
-          if (!$base -or $base.FileName -ne "WildflowerDesktop-$($base.Version)-$rid-full.nupkg" -or $base.Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid update base' }
-          if ([version]$base.Version -ge [version]$env:RELEASE_VERSION) { throw 'Expected increasing release version' }
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          $previous = "$dir/$($base.FileName)"
-          Invoke-WebRequest "$feed/$($base.FileName)" -OutFile $previous
-          if ((Get-FileHash $previous).Hash -ne $base.SHA256) { throw 'Update base checksum mismatch' }
           vpk pack --packId WildflowerDesktop --packTitle "窗外" --icon src/windows/Assets/outside.ico --packVersion $env:RELEASE_VERSION --packDir artifacts/publish/${{ matrix.arch }} --mainExe WildflowerDesktop.exe --runtime win-${{ matrix.arch }} --channel win-${{ matrix.arch }} --framework webview2 --outputDir artifacts/releases/${{ matrix.arch }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $delta = Get-Item "$dir/WildflowerDesktop-$env:RELEASE_VERSION-$rid-delta.nupkg"
-          $full = Get-Item "$dir/WildflowerDesktop-$env:RELEASE_VERSION-$rid-full.nupkg"
-          if ($delta.Length -ge $full.Length) { throw 'No download savings' }
-          Write-Host "From $($base.Version): delta $($delta.Length) / full $($full.Length)"
-          Remove-Item -LiteralPath $previous
-          $path = "$dir/releases.$rid.json"
-          $release = Get-Content $path -Raw | ConvertFrom-Json
-          $release.Assets = @($release.Assets | Where-Object Version -eq $env:RELEASE_VERSION)
-          if ($release.Assets.Count -ne 2) { throw 'Incomplete delta release' }
-          $release | ConvertTo-Json -Depth 10 -Compress | Set-Content $path -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ inputs.version }}-${{ matrix.arch }}
+          path: artifacts/releases/${{ matrix.arch }}/
+          if-no-files-found: error
+  delta:
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-${{ inputs.version }}-${{ matrix.arch }}
+          path: packages
+      - run: dotnet tool install --global vpk --version 1.2.161
+      - run: bash scripts/windows-delta.sh
+        env:
+          V: ${{ inputs.version }}
+          RID: win-${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
           name: windows-${{ inputs.version }}-${{ matrix.arch }}
-          path: artifacts/releases/${{ matrix.arch }}/
+          path: packages/
           if-no-files-found: error

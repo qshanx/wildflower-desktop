@@ -1,0 +1,51 @@
+name: Publish verified desktop updates
+run-name: Promote ${{ inputs.run }}
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        type: string
+        required: true
+      full:
+        type: string
+        required: true
+      patch:
+        type: string
+        required: true
+concurrency: desktop-update-feed
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run }}
+          pattern: 'baseline'
+          path: downloads
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run }}
+          pattern: 'mac-candidate'
+          path: downloads
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run }}
+          pattern: 'windows-*'
+          path: downloads
+      - run: python3 scripts/release/promote.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run }}
+          FULL: ${{ inputs.full }}
+          PATCH: ${{ inputs.patch }}

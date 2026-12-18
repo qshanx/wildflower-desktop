@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>天池晨风</title>
+<style>
+  body { margin:0; background:#16476b; overflow:hidden }
+  video { display:block; width:100vw; height:100vh; object-fit:cover; pointer-events:none }
+</style>
+<video muted loop playsinline preload="auto" poster="tianchi.jpg" src="tianchi.mp4"></video>
+<script>
+const lake = document.querySelector('video');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let visible = true;
+function syncPlayback() {
+  if (!visible || document.hidden || reduced.matches) lake.pause();
+  else lake.play().catch(error => {
+    if (error.name !== 'AbortError') console.error(error);
+  });
+}
+window.meadowDesktop = (action, value) => {
+  if (action === 'visible') {
+    visible = !!value;
+    syncPlayback();
+  }
+  return action === 'flush' || action === 'cancel';
+};
+window.meadowDiagnostics = () => {
+  const loaded = !lake.error && lake.readyState >= 2;
+  const frames = lake.getVideoPlaybackQuality().totalVideoFrames;
+  return {ready:loaded, frameCount:loaded ? Math.max(1, frames) : 0,
+    paused:lake.paused, flowerCount:0, width:innerWidth, height:innerHeight};
+};
+document.addEventListener('visibilitychange', syncPlayback);
+reduced.addEventListener('change', syncPlayback);
+syncPlayback();
+</script>
+</html>

@@ -171,7 +171,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     func stopPainting(cancel: Bool = false) {
-        if painting { action(cancel && pink ? "cancel" : "up"); painting = false }
+        if painting { action(cancel ? "cancel" : "up"); painting = false }
     }
 
     func action(_ name: String, _ x: CGFloat = 0, _ y: CGFloat = 0) {

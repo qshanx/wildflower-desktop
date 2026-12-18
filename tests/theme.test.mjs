@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 
 const theme = new URL('../themes/pond-garden/', import.meta.url);
@@ -105,6 +106,14 @@ test('desktop seed path, feedback, pause, and reload persistence', async () => {
     await page.waitForFunction(() => meadowDiagnostics().ready);
     assert.deepEqual((await save()).held,cutStem,'a cut stem survives reload before arranging');
     await page.evaluate(() => meadowDesktop('wallpaper',1));
+    await page.evaluate(()=>{
+      const b=document.querySelector('#vase').getBoundingClientRect();
+      meadowDesktop('plainDown',b.x+b.width/2,b.y+b.height/2);
+      meadowDesktop('cancel');
+      meadowDesktop('visible',false);meadowDesktop('visible',true);
+      meadowDesktop('up');
+    });
+    assert.deepEqual((await save()).held,cutStem,'losing visibility while holding the vase must not insert a stem');
     await desktopClick('#vase','plainDown');
     assert.deepEqual((await save()).vase,[cutStem],'inserting keeps the exact cut stem');
     assert.equal((await save()).held,null);
@@ -229,4 +238,49 @@ test('desktop seed path, feedback, pause, and reload persistence', async () => {
     await page.waitForFunction(() => window.meadowDiagnostics?.().frameCount>0);
     assert.equal(await page.evaluate(() => meadowDiagnostics().ready),false,'undecodable theme image must prevent activation');
   } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test('adding a neighbour and undo preserve flower positions, appearance and depth', async () => {
+  const browser=await chromium.launch();
+  try {
+    const page=await browser.newPage({viewport:{width:1537,height:967},deviceScaleFactor:2});
+    await page.clock.setFixedTime(new Date(2026,10,15,14));
+    await page.route('https://garden.test/**',route=>{
+      const name=new URL(route.request().url()).pathname.slice(1);
+      return route.fulfill({path:fileURLToPath(new URL(name,theme))});
+    });
+    await page.goto('https://garden.test/flower-meadow.html');
+    await page.waitForFunction(()=>window.meadowDiagnostics?.().ready);
+    const result=await page.evaluate(()=>{
+      const plant=(id,x,y)=>({id,x,y,at:Date.now()-6*3600000,duration:18000000,kind:1});
+      const shape=()=>gardenLayout().map(({f,x,y,tile,size,lean,flip})=>[f.id,x,y,tile,size,lean,flip]);
+      data.flowers=[plant('near',.175,.64),plant('far',.1,.76)];
+      const initial=shape();
+      draw(100);draw(200);
+      const before=snapshot();
+      // A pair just inside the old 0.028 cutoff can round onto opposite grid lines.
+      data.flowers.push(plant('new',.19249999999999998,.64));
+      const added=shape();
+      draw(300);
+      data.flowers=data.flowers.slice();
+      const rebuilt=shape();
+      remember('播种',before);
+      document.querySelector('#undo').click();
+      draw(400);
+      const restored=shape();
+      const render=()=>{
+        draw(500);
+        return field.toDataURL();
+      };
+      const afterUndo=render();
+      meadowDesktop('visible',false);
+      meadowDesktop('visible',true);
+      return {initial,added,rebuilt,restored,resumed:render()===afterUndo};
+    });
+    assert.notDeepEqual(result.initial[0],result.added.find(r=>r[0]==='near'));
+    assert.deepEqual(result.initial[1],result.added.find(r=>r[0]==='far'));
+    assert.deepEqual(result.added,result.rebuilt);
+    assert.deepEqual(result.restored,result.initial);
+    assert.equal(result.resumed,true);
+  } finally {await browser.close();}
 });

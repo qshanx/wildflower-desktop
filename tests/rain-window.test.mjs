@@ -102,3 +102,30 @@ test('pink fog keeps fresh strokes, restores evicted points and clears on resize
     assert.equal(await page.evaluate(()=>meadowDiagnostics().wipeCount),0);
   } finally {await browser.close();}
 });
+
+test('trimmed rain and fog keep the full-size pixel scale and glass boundary on resize', async () => {
+  const browser=await chromium.launch();
+  try {
+    const page=await browser.newPage({viewport:{width:3840,height:2160}});
+    await page.goto(new URL('../themes/rain-window/rain-window.html?pink=1',import.meta.url).href);
+    await page.waitForFunction(()=>meadowDiagnostics().ready);
+    for(const [width,height] of [[3840,2160],[1920,1080],[1511,971],[900,1200]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(([w,h])=>meadowDiagnostics().width===w&&meadowDiagnostics().height===h,[width,height]);
+      const layers=await page.evaluate(()=>[...document.querySelectorAll('canvas')].map(layer=>{
+        const rect=layer.getBoundingClientRect();
+        return [rect.width,rect.height,layer.width,layer.height];
+      }));
+      assert.equal(layers.length,2);
+      assert.deepEqual(layers[0],layers[1]);
+      const [right,bottom,bw,bh]=layers[0];
+      const scale=Math.min(1,Math.sqrt(921600/(width*height)));
+      assert.equal(bw*width,Math.round(width*scale)*right);
+      assert.equal(bh*height,Math.round(height*scale)*bottom);
+      const photoScale=Math.max(width/1672,height/941);
+      assert.ok(right>=Math.min(width,width/2+1672*photoScale*.462));
+      assert.ok(bottom>=Math.min(height,height/2+941*photoScale*.364));
+      if(width===3840)assert.ok(bw*bh<921600*.85);
+    }
+  }finally{await browser.close();}
+});

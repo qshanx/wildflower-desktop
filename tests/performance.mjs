@@ -19,7 +19,7 @@ try {
     ['rain-window/rain-window.html',14,0],
     ['rain-window/rain-window.html?pink=1',14,0]
   ];
-  console.log(JSON.stringify({benchmark:3,browser:browser.version(),platform:process.platform,arch:process.arch,
+  console.log(JSON.stringify({benchmark:4,browser:browser.version(),platform:process.platform,arch:process.arch,
     pond:await hash(cases[0][0]),rain:await hash(cases[3][0]),repetitions}));
   for(let round=1;round<=repetitions;round++)for(const width of [1920,3840])for(const [file,hour,count] of cases){
     const page=await browser.newPage({viewport:{width,height:width*9/16},timezoneId:'Asia/Shanghai'});
@@ -60,13 +60,31 @@ try {
       await page.evaluate(()=>meadowDesktop('wallpaper',true));
     }
     assert.equal(await page.evaluate(()=>meadowDiagnostics().flowerCount),count);
+    // Rain schedules callbacks more often than it paints. Count actual frames.
+    await page.evaluate(()=>{
+      const paint=draw;
+      window.stopRecording=()=>{draw=paint;};
+      window.frameTimes=[];
+      draw=t=>{
+        const previous=meadowDiagnostics().frameCount;
+        paint(t);
+        if(meadowDiagnostics().frameCount!==previous)frameTimes.push(t);
+      };
+    });
     await page.waitForTimeout(300);
+    await page.evaluate(()=>{frameTimes.length=0;});
     const read=()=>page.evaluate(()=>({n:meadowDiagnostics().frameCount,t:performance.now()}));
     const first=await read(),startCpu=await cpu();
     await page.waitForTimeout(2000);
     const cpuTime=await cpu()-startCpu,last=await read();
     const fps=(last.n-first.n)*1000/(last.t-first.t);
     assert.ok(fps>0);
+    const frameP95Ms=await page.evaluate(()=>{
+      stopRecording();
+      const gaps=frameTimes.slice(1).map((t,i)=>t-frameTimes[i]).sort((a,b)=>a-b);
+      return gaps[Math.ceil(gaps.length*.95)-1];
+    });
+    assert.ok(frameP95Ms>0);
     await page.evaluate(()=>meadowDesktop('visible',false));
     const paused=await read();
     await page.waitForTimeout(250);
@@ -113,7 +131,7 @@ try {
       return result;
     },{count,hour});
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({round,file,width,hour,count,dimensions,fps,cpuMsPerFrame:cpuTime*1000/(last.n-first.n),...timing}));
+    console.log(JSON.stringify({round,file,width,hour,count,dimensions,fps,frameP95Ms,cpuMsPerFrame:cpuTime*1000/(last.n-first.n),...timing}));
     await page.close();
   }
 } finally {await browser.close();}

@@ -150,9 +150,22 @@ internal sealed class ManagerForm : Form
             FlowDirection = FlowDirection.TopDown, WrapContents = false,
             BackColor = Color.White, Padding = new Padding(12), Margin = new Padding(0, 0, 12, 12)
         };
-        using var coverStream = typeof(ManagerForm).Assembly.GetManifestResourceStream(theme switch { WallpaperTheme.Pond => "WildflowerDesktop.Assets.pond-cover.jpg", WallpaperTheme.Rain => "WildflowerDesktop.Assets.rain-cover.jpg", _ => "WildflowerDesktop.Assets.pink-cover.jpg" })!;
-        using var coverSource = Image.FromStream(coverStream);
-        var cover = new PictureBox { Image = new Bitmap(coverSource), Size = new Size(224, 126), SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = title + "封面" };
+        var cover = new PictureBox { Size = new Size(224, 126), SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = title + "封面" };
+        // Keep the original covers across tab changes, but release them while running in the tray.
+        VisibleChanged += (_, _) =>
+        {
+            if (Visible && cover.Image == null)
+            {
+                using var stream = typeof(ManagerForm).Assembly.GetManifestResourceStream(theme switch { WallpaperTheme.Pond => "WildflowerDesktop.Assets.pond-cover.jpg", WallpaperTheme.Rain => "WildflowerDesktop.Assets.rain-cover.jpg", _ => "WildflowerDesktop.Assets.pink-cover.jpg" })!;
+                using var source = Image.FromStream(stream);
+                cover.Image = new Bitmap(source);
+            }
+            else if (!Visible && cover.Image is { } image)
+            {
+                cover.Image = null;
+                image.Dispose();
+            }
+        };
         cover.Disposed += (_, _) => cover.Image?.Dispose();
         card.Controls.Add(cover);
         card.Controls.Add(new Label {

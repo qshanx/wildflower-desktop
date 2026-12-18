@@ -60,6 +60,7 @@ test('library preview leaves the garden alone and accepts only supported media',
     assert.equal(await page.locator('article').count(),1);
     assert.equal(await page.getByText('更新中心').count(),0);
     assert.equal(await page.locator('#settings.has-update').count(),1);
+    assert.equal(await page.locator('#version').innerText(),'↑ 更新');
     await page.locator('#settings').click();
     await page.getByRole('button',{name:'检查更新'}).waitFor();
     assert.equal(await page.getByRole('checkbox').isChecked(),true);

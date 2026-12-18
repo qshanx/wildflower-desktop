@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const pages=['壁纸商店','我的壁纸','我的收藏','软件设置']
-const icons=['M3 10h18L18 4H6z M5 11v9h14v-9 M10 20v-6h4v6','M3 5h18v14H3z M3 17l6-6 4 4 3-3 5 5 M15 9h1','M12 21 4 13C-2 5 7 1 12 7c5-6 14-2 8 6Z','M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2 M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0']
+const icons=['M3 10h18L18 4H6z M5 11v9h14v-9 M10 20v-6h4v6','M3 5h18v14H3z M3 17l6-6 4 4 3-3 5 5 M15 9h1','M12 21 4 13C-2 5 7 1 12 7c5-6 14-2 8 6Z','M10 2h4l.6 2.6 2 .9 2.3-1.4 2.8 3-1.5 2.2.8 2 2.2.7v3l-2.6.6-.9 1.8 1 2.2-2.7 2.4-2.4-1.5-2 .7L13 23h-3l-.7-2.7-2-.9-2.2 1.2-2.5-2.7 1.4-2.4-.8-2L1 13V10l2.6-.7.9-2L3.2 5.2 6 2.8 8.3 4 10 3.6Z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0']
 const raw='https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/'
 let directoryStatus='正在检查壁纸更新…'
 let s,tab=0,filter='全部',busy='',remote=[],timer,hover
@@ -126,9 +126,12 @@ function render(){
  stopHover()
  const all=catalog(),updates=all.filter(upgrade)
  nav.forEach((b,i)=>b.classList.toggle('on',i===tab))
- nav[3].classList.toggle('has-update',!!(updates.length||s.pending))
+ const available=!!(updates.length||s.pending)
+ nav[3].classList.toggle('has-update',available)
+ nav[3].title='软件设置 · 版本 '+s.version+(available?' · 有更新':'')
+ nav[3].setAttribute('aria-label',available?'软件设置，有更新':'软件设置')
  $('tips').replaceChildren();$('grid').replaceChildren();$('panel').replaceChildren();$('filters').replaceChildren()
- $('version').textContent='版本 '+s.version
+ $('version').textContent=available?'↑ 更新':'v'+s.version
  document.querySelector('h1').textContent=pages[tab]
  search.hidden=tab>2;$('refresh').hidden=tab===3
  $('stop').hidden=!s.active

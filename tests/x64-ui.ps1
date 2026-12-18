@@ -10,7 +10,14 @@ function buttons($name){
  $a.FindAll([Windows.Automation.TreeScope]::Descendants,$k)
  }
 }
-function click($name,$i){$b=@(buttons $name);note "$name count=$($b.Count)";$b[$i].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()}
+function click($name,$i){
+ for($retry=0;$retry -lt 24;$retry++){
+  $b=@(buttons $name)
+  if($b.Count -gt $i){break}
+  sleep 1
+ }
+ if($b.Count -le $i){throw "Button unavailable after waiting: $name"}
+ note "$name count=$($b.Count)";$b[$i].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()}
 
 Add-Type -TypeDefinition @"
 using System;using System.Runtime.InteropServices;using System.Text;using System.Collections.Generic;

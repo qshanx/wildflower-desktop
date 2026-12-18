@@ -98,11 +98,11 @@ function plant($n) {
  if([W]::Info() -notmatch 'SysListView32'){throw 'desktop obscured'}
  sleep 2
  tap 942 646
- tap 852 503
+ if($n -eq 1){tap 919 503}else{tap 852 503}
  sleep 1
  $msg=(Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json).page
  note "selected=$($msg.plantingMode)"
- if($n -eq 0){tap 545 648}else{tap 710 632}
+ if($n -eq 0){tap 545 648}elseif($n -eq 1){tap 710 632}else{tap 291 569}
  sleep 1
  state
  expectGarden ($n+1)

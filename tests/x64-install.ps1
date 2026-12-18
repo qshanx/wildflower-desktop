@@ -64,6 +64,8 @@ click '应用到桌面' 0
 sleep 9
 expectGarden 1
 verifySave downloaded
+plant 1
+verifySave pending
 stopHost
 $old=Start-Process $app -PassThru
 for($i=0;$i -lt 90;$i++){
@@ -86,12 +88,12 @@ sleep 9
 verifySave upgraded
 stopHost
 garden
-expectGarden 1
+expectGarden 2
 verifySave reopened
-plant 1
+plant 2
 verifySave added
 stopHost
 garden
-expectGarden 2
+expectGarden 3
 verifySave final
 stopHost

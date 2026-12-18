@@ -17,9 +17,10 @@ try {
  if(stage==='baseline') writeFileSync(file,JSON.stringify(saved));
  else {
   const old=JSON.parse(readFileSync(file));
-  if(stage==='added'){
+  if(stage==='added'||stage==='pending'){
    deepStrictEqual(saved.flowers.slice(0,old.flowers.length),old.flowers);
    ok(saved.flowers.length===old.flowers.length+1);
+   if(stage==='pending') ok(new Set(saved.flowers.map(f=>f.kind)).size===2,'two different seeds required');
    writeFileSync(file,JSON.stringify(saved));
   }else deepStrictEqual(saved,old);
  }

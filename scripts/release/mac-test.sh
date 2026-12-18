@@ -10,8 +10,10 @@ ditto -x -k "mac/$old" before
 ditto -x -k "mac/$new" after
 "$bin/BinaryDelta" create before/窗外.app after/窗外.app test.delta
 "$bin/BinaryDelta" apply before/窗外.app restored.app test.delta
-diff -qr after/窗外.app restored.app
+diff --no-dereference -qr after/窗外.app restored.app
 codesign --verify --deep --strict restored.app
+[[ $(stat -f %z test.delta) -lt $(stat -f %z "mac/$new") ]]
+mv test.delta "mac/WildflowerDesktop-mac-free-$V-$BUILD-from-$OLD.delta"
 export MEADOW_CAPTURE="$RUNNER_TEMP/garden.png"
 before/窗外.app/Contents/MacOS/Meadow --smoke | grep 'WebKit passed'
 restored.app/Contents/MacOS/Meadow --restore | grep 'WebKit passed'

@@ -102,3 +102,4 @@ jobs:
           path: |
             mac/*-${{ needs.plan.outputs.build }}.zip
             mac/*.dmg
+            mac/*.delta

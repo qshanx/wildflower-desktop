@@ -1,0 +1,79 @@
+﻿function state{$d=Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json; note "ready=$($d.ready) paused=$($d.paused) frames=$($d.page.frameCount) flowers=$($d.page.flowerCount) size=$($d.page.width)x$($d.page.height)"}
+function buttons($name){
+ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+ $r=[Windows.Automation.AutomationElement]::RootElement
+ $p=Get-Process WildflowerDesktop|select -First 1
+ $c=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty,[int]$p.Id)
+ $w=$r.FindAll([Windows.Automation.TreeScope]::Children,$c)
+ foreach($a in $w){
+ $k=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$name)
+ $a.FindAll([Windows.Automation.TreeScope]::Descendants,$k)
+ }
+}
+function click($name,$i){$b=@(buttons $name);note "$name count=$($b.Count)";$b[$i].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()}
+
+Add-Type -TypeDefinition @"
+using System;using System.Runtime.InteropServices;using System.Text;using System.Collections.Generic;
+public class W{
+ [DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h); public delegate bool CB(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")]static extern bool EnumWindows(CB c,IntPtr l);
+ [DllImport("user32.dll")]static extern bool EnumChildWindows(IntPtr h,CB c,IntPtr l);
+ [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int cmd);
+ [DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")]public static extern void mouse_event(int f,int x,int y,int d,int e);
+ public static string[] list(int pid){var a=new List<string>();EnumWindows((h,l)=>{int id;GetWindowThreadProcessId(h,out id);if(id==pid){var s=new StringBuilder(120);GetWindowText(h,s,120);a.Add(h+" "+IsWindowVisible(h)+" "+s);}return true;},IntPtr.Zero);return a.ToArray();}
+}
+"@
+function wins{foreach($p in (Get-Process WildflowerDesktop)){note $p.ProductVersion;note ([W]::list($p.Id) -join '|')}}
+function tap($x,$y,$f=2){[void][W]::SetCursorPos($x,$y);sleep -Milliseconds 180;[W]::mouse_event($f,0,0,0,0);sleep -Milliseconds 80;[W]::mouse_event(($f*2),0,0,0,0);sleep 1}
+
+function expectGarden($n){
+$d=Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json
+if(!$d.ready -or !$d.desktop -or $d.page.flowerCount -ne $n -or ((Get-Date)-(Get-Item "$dir\diagnostics.json").LastWriteTime).TotalSeconds -gt 7){throw "garden mismatch expected $n"}
+note "garden OK $n"
+}
+
+function garden {
+ Start-Process $app '--diagnostics'
+ sleep 6
+ click '应用到桌面' 0
+ sleep 7
+ if(!(Test-Path "$dir\diagnostics.json")){note "No desktop diagnostics";throw 'no desktop'}
+ state
+}
+function stopHost {
+[void][W]::ShowWindow((Get-Process WildflowerDesktop).MainWindowHandle,9)
+sleep 2
+click '恢复系统壁纸' 0
+sleep 2
+$p=Get-Process WildflowerDesktop
+note $p.CloseMainWindow()
+sleep 3
+if(Get-Process WildflowerDesktop -ErrorAction SilentlyContinue){throw 'still running'}
+
+}
+function plant($n) {
+ $p=Get-Process WildflowerDesktop
+ [void][W]::ShowWindow($p.MainWindowHandle,6)
+ sleep 2
+ $d=Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json
+ $x=$d.page.width;$y=$d.page.height
+ $r=$x-[math]::Min(65.0,0.04*$x)
+ $w=[math]::Max(140.0,[math]::Min(176.0,0.12*$x))
+ $top=$y-[math]::Max(68.0,0.08*$y)-$w*.59
+ tap ($r-$w*.5) ($top+$w*.17)
+ tap ($r-$w*.11-114) ($top-111)
+ sleep 1
+ $msg=(Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json).page
+ note "selected=$($msg.plantingMode)"
+ tap ($x*(0.29+0.24*$n)) ($y*0.84)
+ sleep 1
+ state
+ expectGarden ($n+1)
+ [void][W]::ShowWindow($p.MainWindowHandle,9)
+ sleep 1
+}
+

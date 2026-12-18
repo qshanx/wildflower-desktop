@@ -34,7 +34,7 @@ jobs:
           app="$RUNNER_TEMP/窗外.app"
           bash scripts/build-mac.sh "$app"
           for arch in arm64 x86_64; do
-            xcrun swiftc -swift-version 5 -O -target "$arch-apple-macosx14.0" -framework AppKit -framework WebKit src/macos/Meadow.swift -o "$RUNNER_TEMP/$arch"
+            xcrun swiftc -swift-version 5 -O -target "$arch-apple-macosx14.0" -framework AppKit -framework WebKit src/macos/Meadow.swift src/macos/Library.swift -o "$RUNNER_TEMP/$arch"
           done
           exe="$app/Contents/MacOS/Meadow"
           lipo -create "$RUNNER_TEMP/arm64" "$RUNNER_TEMP/x86_64" -output "$exe"

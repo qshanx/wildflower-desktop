@@ -165,7 +165,7 @@ const validFlower=f=>f&&Number.isInteger(f.kind)&&f.kind>=0&&f.kind<palette.leng
 let data={flowers:[],vase:[],held:null,cutWild:[],lanterns:[],settings:{effects:'soft',fast:false}};
 let storageReadable=true;
 try{
-  const raw=localStorage.getItem(STORE),saved=JSON.parse(raw);
+  const raw=window.parent!==window?null:localStorage.getItem(STORE),saved=JSON.parse(raw);
   if(raw!==null){
     if(!saved||typeof saved!=='object'||Array.isArray(saved)||!Array.isArray(saved.flowers)||!Array.isArray(saved.vase))throw new Error('Invalid garden save');
     data.flowers=Array.isArray(saved.flowers)?saved.flowers.filter(f=>validFlower(f)&&f.kind<species.length&&[f.x,f.y,f.at].every(Number.isFinite)&&f.x>=0&&f.x<=1&&f.y>=0&&f.y<=1&&[HOURS,DEMO].includes(f.duration)).slice(0,CAP):[];
@@ -458,6 +458,7 @@ function info(message){
   const s=$('status');s.textContent=message;clearTimeout(statusTimer);statusTimer=setTimeout(()=>s.textContent='',2800);
 }
 function persist(){
+  if(window.parent!==window)return true;
   if(!storageReadable){info('旧存档无法读取，已保留原文件。当前种植暂不保存。');return false;}
   try{localStorage.setItem(STORE,JSON.stringify(data));return true;}
   catch{info('本地存储不可用。本次种植仍可继续。');return false;}

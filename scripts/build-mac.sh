@@ -51,7 +51,7 @@ if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then
     -c 'Add :SUScheduledCheckInterval integer 21600' "$plist"
 fi
 compile_mac() {
-  xcrun swiftc -swift-version 5 -O -module-cache-path "${TMPDIR:-/tmp}/meadow-swift-cache" -framework AppKit -framework WebKit ${swift_flags[@]+"${swift_flags[@]}"} "$root/src/macos/Meadow.swift" "$@"
+  xcrun swiftc -swift-version 5 -O -module-cache-path "${TMPDIR:-/tmp}/meadow-swift-cache" -framework AppKit -framework WebKit ${swift_flags[@]+"${swift_flags[@]}"} "$root/src/macos/Meadow.swift" "$root/src/macos/Library.swift" "$@"
 }
 exe="$app/Contents/MacOS/Meadow"
 if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then
@@ -69,6 +69,8 @@ else
   compile_mac -o "$exe"
 fi
 cp "$theme/flower-meadow.html" "$theme/pond-botanical.webp" "$theme/pond-botanical-atlas.webp" "$theme/pond-workbench.webp" "$app/Contents/Resources/"
+cp "$root/library/"* "$app/Contents/Resources/"
+cp "$root/themes/tianchi/"{tianchi.html,tianchi.jpg} "$app/Contents/Resources/"
 cp "$root/themes/rain-window/"{rain-window.html,window.jpg,pink-window.jpg} "$app/Contents/Resources/"
 (
   iconstage="$(mktemp -d)"

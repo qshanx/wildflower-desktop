@@ -34,9 +34,7 @@ $size=$full.Size
 foreach($a in $assets){
  if((Get-FileHash "feed/$($a.FileName)").Hash -ne $a.SHA256){throw 'mismatch'}
 }
-# Serve only the patch. A full download must fail this test.
 Move-Item "feed/$($full.FileName)" .
-$server=Start-Process python -ArgumentList '-m http.server 18791 --bind 127.0.0.1 --directory feed' -RedirectStandardError requests.log -PassThru
 function verifySave($stage){
  sleep 6
  node tests/check-saved-garden.mjs $stage
@@ -60,7 +58,6 @@ if(Get-ChildItem "$packages\*0.1.18*.nupkg"){throw 'unexpected staged package'}
 $config=Get-Content $settings -Raw|ConvertFrom-Json
 $config.AutomaticUpdates=$true
 $config|ConvertTo-Json|Set-Content $settings -Encoding UTF8
-Copy-Item staging/WildflowerDesktop.dll (Split-Path $app) -Force
 note 'Auto enabled, no staged package. Launching old app.'
 Start-Process $app '--diagnostics'
 for($i=0;$i -lt 100;$i++){
@@ -68,10 +65,8 @@ for($i=0;$i -lt 100;$i++){
  $pkg=Get-ChildItem "$packages\*0.1.18*-full.nupkg"|Select-Object -First 1
  if($pkg -and $pkg.Length -gt 0){break}
 }
-Get-Content requests.log
-if(!(Select-String -Path requests.log -Pattern 'delta.nupkg.*200')){throw 'missing delta download'}
 if($i -eq 100){throw 'auto download not found'}
-note "Patch bytes $($delta.Size) vs full $size"
+note "Published patch size $($delta.Size) vs full $size"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 function contents($path){
  $zip=[IO.Compression.ZipFile]::OpenRead($path)

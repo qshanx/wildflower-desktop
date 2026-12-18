@@ -1,7 +1,13 @@
 name: Windows build and package
 on:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - "src/**"
+      - "themes/**"
+      - "library/**"
+      - "tests/**"
+      - "scripts/release/**"
   workflow_dispatch:
     inputs:
       version:
@@ -27,6 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python3 -B tests/release_test.py
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: dotnet run --project tests/ThemeStore.Tests

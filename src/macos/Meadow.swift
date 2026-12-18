@@ -8,14 +8,19 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     let preview = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 690),
                            styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
     let desktop = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
-    let web: WKWebView = {
+    var web = Meadow.wallpaperView(frame: .zero)
+
+    static func wallpaperView(frame: NSRect) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = .audio
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.meadowWebKit = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if #available(macOS 14, *), ProcessInfo.processInfo.arguments.contains("--update-probe") {
-            let config = WKWebViewConfiguration()
             config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "7AEBA73C-17FC-46E2-8CAC-900337EEB915")!)
-            return WKWebView(frame: .zero, configuration: config)
         }
-        return WKWebView()
-    }()
+        return WKWebView(frame: frame, configuration: config)
+    }
+    lazy var library = Library(self)
     var tray: NSStatusItem!
     var desktopItem: NSMenuItem!
     var monitor: Any?
@@ -26,8 +31,11 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     var desktopHover = false
     var lastDrag: TimeInterval = 0
     var checkingReload = false
-    var pink = false
+    enum Theme: Int { case pond, pink, tianchi, rain }
+    var theme = Theme.pond
+    var pink: Bool { theme == .pink }
 #if canImport(Sparkle)
+    var availableVersion: String?
     var updateController: SPUStandardUpdaterController?
 
     @objc func toggleAutomaticUpdates(_ item: NSMenuItem) {
@@ -36,6 +44,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         updater.automaticallyChecksForUpdates = enabled
         updater.automaticallyDownloadsUpdates = enabled
         item.state = enabled ? .on : .off
+        library.state()
     }
 #endif
 
@@ -50,10 +59,9 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         tray.button?.image = NSImage(systemSymbolName: "leaf", accessibilityDescription: "窗外")
         let menu = NSMenu()
         for (title, selector, shortcut) in [
-            ("打开试玩窗口", #selector(showPreview), ""),
+            ("打开壁纸库", #selector(openLibrary), ""),
             ("应用到桌面", #selector(toggleDesktop), ""),
-            ("池塘花园", #selector(selectPond), ""),
-            ("粉暮窗台", #selector(selectPink), ""),
+
             ("预览一天 · 45 秒", #selector(previewDay), ""),
             ("退出窗外", #selector(quit), "q")
         ] {
@@ -64,7 +72,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         tray.button?.toolTip = "窗外 · 左键打开种子篮，选种后左键种花"
 #if canImport(Sparkle)
         if !smoke && !checkingReload {
-            let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
             updateController = controller
             if ProcessInfo.processInfo.arguments.contains("--update-probe"), controller.updater.automaticallyChecksForUpdates {
                 controller.updater.checkForUpdatesInBackground()
@@ -84,23 +92,6 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         preview.minSize = NSSize(width: 360, height: 280)
         preview.isReleasedWhenClosed = false
         preview.delegate = self
-        let applyButton = NSButton(title: "应用到桌面", target: self, action: #selector(toggleDesktop))
-        applyButton.bezelStyle = .rounded
-        applyButton.sizeToFit()
-        let themes = NSPopUpButton(frame: .zero, pullsDown: false)
-        themes.addItems(withTitles: ["池塘花园", "粉暮窗台"])
-        themes.target = self
-        themes.action = #selector(selectFromPreview(_:))
-        themes.sizeToFit()
-        themePicker = themes
-        applyButton.frame.origin.x = themes.frame.width + 6
-        let applyControl = NSTitlebarAccessoryViewController()
-        applyControl.layoutAttribute = .right
-        applyControl.view = NSView(frame: NSRect(origin: .zero, size: NSSize(
-            width: applyButton.frame.maxX + 16, height: applyButton.frame.height)))
-        applyControl.view.addSubview(themes)
-        applyControl.view.addSubview(applyButton)
-        preview.addTitlebarAccessoryViewController(applyControl)
         preview.center()
         desktop.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
         desktop.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
@@ -112,8 +103,11 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         if ProcessInfo.processInfo.arguments.contains("--update-probe") {
             web.navigationDelegate = self
             host(preview)
-        } else {
+        } else if web.navigationDelegate != nil {
             showPreview()
+        } else {
+            openLibrary()
+            return
         }
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
     }
@@ -125,22 +119,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.contentView?.addSubview(web)
     }
 
-    @objc func selectPond() { selectTheme(false) }
-    @objc func selectPink() { selectTheme(true) }
-    private weak var themePicker: NSPopUpButton?
-    @objc func selectFromPreview(_ picker: NSPopUpButton) { selectTheme(picker.indexOfSelectedItem == 1) }
-
-    func selectTheme(_ usePink: Bool) {
-        guard usePink != pink,
-              let page = Bundle.main.url(forResource: usePink ? "rain-window" : "flower-meadow", withExtension: "html"),
-              var location = URLComponents(url: page, resolvingAgainstBaseURL: false) else { return }
-        if usePink { location.queryItems = [URLQueryItem(name: "pink", value: "1")] }
-        guard let url = location.url else { return }
-        showPreview()
-        pink = usePink
-        themePicker?.selectItem(at: usePink ? 1 : 0)
-        web.loadFileURL(url, allowingReadAccessTo: page.deletingLastPathComponent())
-    }
+    @objc func openLibrary() { library.show() }
 
     @objc func showPreview() {
         unmount()
@@ -151,7 +130,8 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     @objc func toggleDesktop() {
-        if mounted { showPreview(); return }
+        if mounted { library.stop(); return }
+        if web.url == nil || web.url?.scheme != "file" { openLibrary(); return }
         guard let screen = preview.screen ?? NSScreen.main else { return }
         mounted = true
         desktopItem.title = "退出桌面模式"
@@ -161,9 +141,10 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         action("wallpaper", 1)
         desktop.orderBack(nil)
         updateVisibility(desktop)
+        guard theme != .tianchi else { return }
         var events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         // Only the garden has tools that react to hovering.
-        if !pink { events.insert(.mouseMoved) }
+        if theme == .pond { events.insert(.mouseMoved) }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: events) {
             [weak self] event in self?.desktopEvent(event)
         }
@@ -232,17 +213,16 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
 
     func exposedDesktop(at point: CGPoint) -> Bool {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                       kCGNullWindowID) as? [[String: Any]] else { return false }
-        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+                                                       kCGNullWindowID) as? [NSDictionary] else { return false }
         return !windows.contains { window in
-            guard let layer = window[kCGWindowLayer as String] as? Int, layer >= 0,
-                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
-            // Dock can report a display-sized transparent layer. Its controls remain outside visibleFrame.
-            if let dockPID, window[kCGWindowOwnerPID as String] as? pid_t == dockPID,
-               layer > 0, NSScreen.screens.contains(where: { $0.frame.size == rect.size }) { return false }
-            return rect.contains(point)
+            guard let layer = window[kCGWindowLayer] as? Int, layer >= 0,
+                  (window[kCGWindowAlpha] as? Double ?? 1) > 0,
+                  let bounds = window[kCGWindowBounds] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds), rect.contains(point) else { return false }
+            // Only a display-sized overlay can be the Dock's transparent layer.
+            guard layer > 0, NSScreen.screens.contains(where: { $0.frame.size == rect.size }),
+                  let owner = window[kCGWindowOwnerPID] as? pid_t else { return true }
+            return owner != NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
         }
     }
 
@@ -266,13 +246,19 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showPreview()
+        openLibrary()
         return false
     }
 
     @objc func previewDay() { action("tour") }
 
-    @objc func quit() { unmount(); NSApp.terminate(nil) }
+    @objc func quit() {
+        library.flush { [weak self] ok in
+            guard let self else { return }
+            if ok { self.unmount(); NSApp.terminate(nil) }
+            else { self.openLibrary(); self.library.state("花园保存失败，已暂停退出。") }
+        }
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if ProcessInfo.processInfo.arguments.contains("--update-probe") && !checkingReload && !ProcessInfo.processInfo.arguments.contains("--smoke") {
@@ -462,8 +448,27 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 }
 
-let app = NSApplication.shared
-let delegate = Meadow()
-app.setActivationPolicy(.accessory)
-app.delegate = delegate
-app.run()
+#if canImport(Sparkle)
+extension Meadow: SPUUpdaterDelegate {
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        availableVersion = item.displayVersionString
+        library.state()
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        availableVersion = nil
+        library.state()
+    }
+}
+#endif
+
+@main
+struct Launch {
+static func main() {
+    let app = NSApplication.shared
+    let delegate = Meadow()
+    app.setActivationPolicy(.accessory)
+    app.delegate = delegate
+    withExtendedLifetime(delegate) { app.run() }
+}
+}

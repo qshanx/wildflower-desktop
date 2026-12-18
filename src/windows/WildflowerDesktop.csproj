@@ -13,6 +13,7 @@
     <Version>0.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../../library/*;../../themes/pond-garden/*;../../themes/rain-window/*" Link="library/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets/outside.ico" LogicalName="WildflowerDesktop.Assets.outside.ico" />
     <EmbeddedResource Include="Assets/pond-cover.jpg" LogicalName="WildflowerDesktop.Assets.pond-cover.jpg" />
     <EmbeddedResource Include="Assets/rain-cover.jpg" LogicalName="WildflowerDesktop.Assets.rain-cover.jpg" />

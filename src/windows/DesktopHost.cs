@@ -176,6 +176,8 @@ internal sealed class DesktopHost : Form
         finally { Core.NavigationCompleted -= Finished; }
     }
 
+    internal Task SetPlaybackAsync(double rate) => Core.ExecuteScriptAsync(
+        $"document.querySelector('video').playbackRate={JsonSerializer.Serialize(rate)}");
     internal async Task FlushAsync()
     {
         held = false;

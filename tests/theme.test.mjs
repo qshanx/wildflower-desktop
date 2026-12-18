@@ -275,12 +275,18 @@ test('adding a neighbour and undo preserve flower positions, appearance and dept
       const afterUndo=render();
       meadowDesktop('visible',false);
       meadowDesktop('visible',true);
-      return {initial,added,rebuilt,restored,resumed:render()===afterUndo};
+      const resumed=render()===afterUndo;
+      // A final cached flower must not leave the vase and water in device coordinates.
+      const {a,b,c:skew,d,e,f}=c.getTransform();
+      return {initial,added,rebuilt,restored,resumed,transform:[a,b,skew,d,e,f],scale:[field.width/W,field.height/H]};
     });
     assert.notDeepEqual(result.initial[0],result.added.find(r=>r[0]==='near'));
     assert.deepEqual(result.initial[1],result.added.find(r=>r[0]==='far'));
     assert.deepEqual(result.added,result.rebuilt);
     assert.deepEqual(result.restored,result.initial);
     assert.equal(result.resumed,true);
+    const [sx,sy]=result.scale;
+    assert.ok(Math.abs(result.transform[0]-sx)<1e-6 && Math.abs(result.transform[3]-sy)<1e-6);
+    assert.deepEqual(result.transform.filter((_,i)=>i!==0&&i!==3),[0,0,0,0]);
   } finally {await browser.close();}
 });

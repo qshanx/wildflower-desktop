@@ -27,7 +27,7 @@ public class W{
  var window=WindowFromPoint(pt);
  int id;GetWindowThreadProcessId(window,out id);
  string name=System.Diagnostics.Process.GetProcessById(id).ProcessName;
- if(Info().EndsWith("ConsoleWindowClass")||(name=="explorer" && Info().EndsWith("UserOOBEWindowClass"))||name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
+ if(Info().EndsWith("ConsoleWindowClass")||(name=="explorer" && Info().Contains("OOBE"))||name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
  ShowWindow(GetAncestor(window,2),6);}
  return name;
  }
@@ -104,7 +104,7 @@ function plant($n) {
   [Windows.Forms.SendKeys]::SendWait('{ESC}')
   sleep 1
   (New-Object -ComObject Shell.Application).MinimizeAll()
-  sleep 4
+  sleep 2
  }
  if([W]::Info() -notmatch 'SysListView32'){throw 'desktop obscured'}
  sleep 2

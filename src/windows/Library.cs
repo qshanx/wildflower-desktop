@@ -82,7 +82,7 @@ internal sealed partial class ManagerForm
             core.SetVirtualHostNameToFolderMapping("builtin.wildflower.local", Path.Combine(AppContext.BaseDirectory,"themes","tianchi"), CoreWebView2HostResourceAccessKind.Allow);
             core.NavigationCompleted += (_, e) =>
             {
-                if (!e.IsSuccess) { store.Hide(); status.Text = "商店载入失败，仍可使用本地壁纸库。"; }
+                if (!e.IsSuccess) { pages.Visible = true; store.Hide(); status.Text = "商店载入失败，仍可使用本地壁纸库。"; }
             };
             core.NavigationStarting += (_, e) => e.Cancel = e.Uri != StoreOrigin + "/index.html";
             core.NewWindowRequested += (_, e) => e.Handled = true;
@@ -119,7 +119,7 @@ internal sealed partial class ManagerForm
         if (downloading) return;
         switch (action)
         {
-            case "ready": libraryReady = true; break;
+            case "ready": libraryReady = true; pages.Visible = false; break;
             case "stop": await RunAsync(StopThemeAsync); break;
             case "auto": automatic.Checked = request.GetProperty("value").GetBoolean(); break;
             case "check": await CheckUpdatesAsync(false); break;

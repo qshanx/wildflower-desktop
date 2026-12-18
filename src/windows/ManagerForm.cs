@@ -111,7 +111,7 @@ internal sealed partial class ManagerForm : Form
         menu.Items.Add("应用雨夜窗台", null, async (_, _) => await RunAsync(() => ShowThemeAsync(WallpaperTheme.Rain)));
         menu.Items.Add("应用天池晨风", null, async (_, _) => await RunAsync(() => ShowThemeAsync(WallpaperTheme.Tianchi)));
         menu.Items.Add("恢复系统壁纸", null, async (_, _) => await RunAsync(StopThemeAsync));
-        menu.Items.Add("检查更新", null, async (_, _) => { OpenLibrary(); pages.SelectedIndex = 1; store.CoreWebView2?.ExecuteScriptAsync("if(window.libraryState)go(3)"); await CheckUpdatesAsync(false); });
+        menu.Items.Add("检查更新", null, async (_, _) => { OpenLibrary(); pages.SelectedIndex = 1; if (libraryReady) await store.CoreWebView2.ExecuteScriptAsync("go(3)"); await CheckUpdatesAsync(false); });
         menu.Items.Add("退出", null, async (_, _) => await RunAsync(async () => { await StopThemeAsync(); quitting = true; Close(); }));
         tray = new NotifyIcon { Icon = brandIcon, Text = "窗外", Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => OpenLibrary();

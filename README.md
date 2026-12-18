@@ -4,6 +4,14 @@
 
 **当前为开发预览，Windows 真实桌面与升级验收尚未完成，不作为稳定版本分发。**
 
+## 下载窗外 Windows 0.1.11 预览版
+
+[普通电脑下载 · Intel / AMD x64](https://github.com/qshanx/wildflower-desktop/releases/download/v0.1.11-preview.1/WildflowerDesktop-win-x64-Setup.exe)　·　[Windows ARM64 下载](https://github.com/qshanx/wildflower-desktop/releases/download/v0.1.11-preview.1/WildflowerDesktop-win-arm64-Setup.exe)
+
+只需下载对应的一个安装包。安装后打开「窗外」，选择壁纸，点击「应用到桌面」。已安装用户不会自动收到预览版。
+
+[全部版本与校验文件](https://github.com/qshanx/wildflower-desktop/releases)　·　[自动分发与更新步骤](docs/DISTRIBUTION.md)
+
 Windows 版采用轻量原生宿主与系统 WebView2；软件与主题资源独立更新，GitHub Releases 提供下载，个人花园只保存在本机。未来更多主题使用同一安装入口。
 
 在 Mac 上运行 `bash scripts/build-mac.sh`，生成 `artifacts/macos/窗外.app`，打开即可试玩。脚本也接受输出路径和 Bundle ID，可构建独立测试副本。

@@ -246,7 +246,9 @@ public sealed class ThemeStore
             hash.AppendData(System.Text.Encoding.UTF8.GetBytes(Path.GetRelativePath(directory, file).Replace('\\', '/')));
             hash.AppendData(File.ReadAllBytes(file));
         }
-        var reference = new ThemeReference("0.1.0", "bundled-" + Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant());
+        // Theme versions advance independently of the application. An older public
+        // manifest must not replace the bundled garden on a fresh install.
+        var reference = new ThemeReference("0.1.2", "bundled-" + Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant());
         var destination = GetDirectory(reference);
         if (!Directory.Exists(destination))
         {

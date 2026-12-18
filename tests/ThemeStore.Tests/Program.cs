@@ -7,6 +7,17 @@ using WildflowerDesktop;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("a fresh install keeps the bundled garden when the feed is older or identical", async () =>
+    {
+        using var fixture = new Fixture { Version = "0.1.1", BadHash = true };
+        var store = fixture.Create();
+        var original = store.ActiveDirectory;
+        Check(!await store.StageUpdateAsync(), "older public garden replaced the bundled theme");
+        fixture.Version = "0.1.2";
+        Check(!await store.StageUpdateAsync(), "bundled theme downloaded again");
+        Check(fixture.Create().ActiveDirectory == original, "bundled theme lost on restart");
+        Check(File.ReadAllText(fixture.SavePath) == "existing garden", "garden changed");
+    }),
     ("upgrade, crash recovery, save preservation and rejected-version quarantine", async () =>
     {
         using var fixture = new Fixture();
@@ -41,7 +52,7 @@ var tests = new (string Name, Func<Task> Run)[]
         var old = store.ActiveDirectory;
         await store.StageUpdateAsync(); store.ActivateStaged(); store.Rollback();
         Check(store.ActiveDirectory == old, "manual rollback failed");
-        fixture.Version = "0.1.2";
+        fixture.Version = "0.1.4";
         Check(await store.StageUpdateAsync(), "newer fix should stage after rejection");
     }),
     ("hash tampering is rejected without switching resources", async () =>
@@ -175,12 +186,12 @@ sealed class Fixture : IDisposable
     public string Root { get; }
     public string SavePath { get; }
     public byte[] Archive { get; set; }
-    public string Version { get; set; } = "0.1.1";
+    public string Version { get; set; } = "0.1.3";
     public string MinHost { get; set; } = "0.1.0";
     public int SaveSchema { get; set; } = 2;
     public bool BadHash { get; set; }
     public long SizeDelta { get; set; }
-    public string Url { get; set; } = "https://github.com/qshanx/wildflower-desktop/releases/download/theme-0.1.1/pond-garden.zip";
+    public string Url { get; set; } = "https://github.com/qshanx/wildflower-desktop/releases/download/theme-0.1.3/pond-garden.zip";
     public string? Redirect { get; set; }
 
     public Fixture()

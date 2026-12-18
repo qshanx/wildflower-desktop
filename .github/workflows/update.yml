@@ -1,0 +1,79 @@
+name: Desktop update feed
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [windows, pond-garden]
+        required: true
+      version:
+        type: string
+        required: true
+        description: 'Windows preview or new pond version (x.y.z)'
+      minimum_host:
+        type: string
+        default: '0.1.11'
+        description: 'Minimum compatible Windows version for pond'
+      acceptance:
+        type: string
+        description: 'Leave blank to verify only. After real desktop acceptance enter the verified SHA256 shown in the summary.'
+permissions:
+  contents: read
+concurrency: desktop-update-feed
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      V: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      MIN_HOST: ${{ inputs.minimum_host }}
+      ACCEPTANCE: ${{ inputs.acceptance }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/desktop-feed.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-feed
+          path: dist/
+  publish:
+    needs: verify
+    if: inputs.acceptance != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-feed
+          path: dist
+      - working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          V: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          ACCEPTANCE: ${{ inputs.acceptance }}
+        run: |
+          set -euo pipefail
+          echo "$ACCEPTANCE  SHA256SUMS.txt" | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          if [[ "$CHANNEL" == windows ]]; then
+            for arch in x64 arm64; do
+              cp "WildflowerDesktop-win-$arch-Setup.exe" "WildflowerDesktop-$V-win-$arch-Setup.exe"
+            done
+            gh release upload update-feed *.nupkg *.exe --clobber
+            gh release upload update-feed releases.*.json --clobber
+            gh release edit update-feed --title "窗外 Windows $V" --notes "Windows $V · Intel / AMD 下载 WildflowerDesktop-$V-win-x64-Setup.exe，ARM 下载 WildflowerDesktop-$V-win-arm64-Setup.exe。已安装用户可从应用内更新。"
+          else
+            tag="theme-pond-garden-$V"
+            if ! gh release view "$tag" >/dev/null; then
+              gh release create "$tag" *.zip --target "$GITHUB_SHA" --latest=false --title "池塘花园 $V" --notes "通过窗外应用更新主题。"
+            fi
+            gh release download "$tag" -p '*.zip' -D remote
+            cmp "pond-garden-$V.zip" "remote/pond-garden-$V.zip"
+            gh release upload update-feed theme.json --clobber
+          fi

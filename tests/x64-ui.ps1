@@ -69,6 +69,7 @@ if(Get-Process WildflowerDesktop -ErrorAction SilentlyContinue){throw 'still run
 function plant($n) {
  $p=Get-Process WildflowerDesktop
  [void][W]::ShowWindow($p.MainWindowHandle,6)
+ (New-Object -ComObject Shell.Application).MinimizeAll()
  sleep 5
  $d=Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json
  $x=$d.page.width;$y=$d.page.height

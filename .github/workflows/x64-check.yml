@@ -1,30 +1,21 @@
-name: Windows x64 installer acceptance
+name: Windows automatic update and garden retention
 on:
   push:
     branches: [codex/x64-acceptance-014]
 permissions:
   contents: read
 jobs:
-  check:
+  auto:
     runs-on: windows-2022
     timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [clean, upgrade]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: npm ci --ignore-scripts
       - shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.1.14-preview.1 -p WildflowerDesktop-win-x64-Setup.exe
-          if ($LASTEXITCODE) { throw 'download failed' }
-          if ('${{ matrix.mode }}' -eq 'upgrade') {
-            gh release download update-feed -p WildflowerDesktop-0.1.9-win-x64-Setup.exe
-            if ($LASTEXITCODE) { throw 'download failed' }
-          }
+        run: gh release download update-feed -p WildflowerDesktop-0.1.9-win-x64-Setup.exe
       - shell: powershell
-        run: ./tests/x64-install.ps1 ${{ matrix.mode }}
+        run: ./tests/x64-install.ps1

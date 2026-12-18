@@ -11,7 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: windows-2022, arch: x64}
           - {runner: windows-11-arm, arch: arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 14

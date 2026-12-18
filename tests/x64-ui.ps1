@@ -34,7 +34,7 @@ public class W{
  var window=WindowFromPoint(pt);
  int id;GetWindowThreadProcessId(window,out id);
  string name=System.Diagnostics.Process.GetProcessById(id).ProcessName;
- if(Info().EndsWith("ConsoleWindowClass")||(name=="explorer" && Info().Contains("OOBE"))||name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
+ if(name=="SystemPropertiesPerformance"||Info().EndsWith("ConsoleWindowClass")||(name=="explorer" && Info().Contains("OOBE"))||name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
  ShowWindow(GetAncestor(window,2),6);}
  return name;
  }
@@ -130,7 +130,12 @@ function plant($n) {
  sleep 1
  $msg=(Get-Content "$dir\diagnostics.json" -Raw|ConvertFrom-Json).page
  note "selected=$($msg.plantingMode)"
- if($n -eq 0){tap 545 648}elseif($n -eq 1){tap 710 632}else{tap 291 569}
+ if($n -eq 0){tap 545 648}elseif($n -eq 1){tap 710 632}else{
+  [void][W]::SetCursorPos(291,569)
+  Start-Sleep -Milliseconds 400
+  if([W]::Info() -notmatch 'SysListView32'){note "overlay=$([W]::Identify())";sleep 2}
+  if([W]::Info() -match 'SysListView32'){tap 291 569}else{tap 638 678}
+ }
  sleep 1
  state
  expectGarden ($n+1)

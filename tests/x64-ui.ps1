@@ -40,7 +40,13 @@ function garden {
  Start-Process $app '--diagnostics'
  sleep 6
  click '应用到桌面' 0
- sleep 7
+ for($i=0;$i -lt 24 -and !(Test-Path "$dir\diagnostics.json");$i++){sleep 1}
+ if(!(Test-Path "$dir\diagnostics.json")){
+  $w=[Windows.Automation.AutomationElement]::FromHandle((Get-Process WildflowerDesktop).MainWindowHandle)
+  $labels=$w.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+  foreach($a in $labels){if($a.Current.Name -match '当前 Windows|不支持|找不到|失败|无法|WebView2|未能|没有完成|^0x|保留原'){note ($a.Current.Name -replace '[A-Za-z]:\\.*','[path]')}}
+  note "webviews=$(@(Get-Process msedgewebview2 -EA SilentlyContinue).Count)"
+ }
  if(!(Test-Path "$dir\diagnostics.json")){note "No desktop diagnostics";throw 'no desktop'}
  state
 }

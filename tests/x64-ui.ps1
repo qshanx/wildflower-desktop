@@ -27,7 +27,7 @@ public class W{
  var window=WindowFromPoint(pt);
  int id;GetWindowThreadProcessId(window,out id);
  string name=System.Diagnostics.Process.GetProcessById(id).ProcessName;
- if(name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
+ if((name=="explorer" && Info().EndsWith("UserOOBEWindowClass"))||name=="WWAHost"||name=="ShellExperienceHost"||name=="StartMenuExperienceHost"||name=="SearchHost"||name=="Widgets"||name=="MicrosoftWindows.Client.WebExperience"||name=="CloudExperienceHostBroker"||name=="Windows.Internal.ShellCommon.ShareExperienceHost"||name=="WindowsWelcomeExperienceHost"){
  ShowWindow(GetAncestor(window,2),6);}
  return name;
  }

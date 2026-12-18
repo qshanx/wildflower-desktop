@@ -40,14 +40,32 @@ if [[ -n "${WILDFLOWER_MAC_VERSION:-}" || -n "${WILDFLOWER_MAC_BUILD:-}" ]]; the
 fi
 if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then
   mkdir -p "$app/Contents/Frameworks"
-  ditto "$WILDFLOWER_SPARKLE_DIR/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+  ditto --norsrc "$WILDFLOWER_SPARKLE_DIR/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+  /usr/libexec/PlistBuddy -c 'Add :LSMinimumSystemVersion string 14.0' "$plist"
   /usr/libexec/PlistBuddy -c 'Add :SUFeedURL string https://github.com/qshanx/wildflower-desktop/releases/download/update-feed/mac-appcast.xml' \
     -c "Add :SUPublicEDKey string $WILDFLOWER_SPARKLE_PUBLIC_KEY" \
     -c 'Add :SUEnableAutomaticChecks bool true' \
     -c 'Add :SUAutomaticallyUpdate bool true' \
     -c 'Add :SUScheduledCheckInterval integer 21600' "$plist"
 fi
-xcrun swiftc -swift-version 5 -O -module-cache-path "${TMPDIR:-/tmp}/meadow-swift-cache" -framework AppKit -framework WebKit ${swift_flags[@]+"${swift_flags[@]}"} "$root/src/macos/Meadow.swift" -o "$app/Contents/MacOS/Meadow"
+compile_mac() {
+  xcrun swiftc -swift-version 5 -O -module-cache-path "${TMPDIR:-/tmp}/meadow-swift-cache" -framework AppKit -framework WebKit ${swift_flags[@]+"${swift_flags[@]}"} "$root/src/macos/Meadow.swift" "$@"
+}
+exe="$app/Contents/MacOS/Meadow"
+if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then
+  (
+    stage="$(mktemp -d)"
+    trap 'rm -rf "$stage"' EXIT
+    for arch in arm64 x86_64; do
+      compile_mac -target "$arch-apple-macosx14.0" -o "$stage/$arch"
+    done
+    lipo -create "$stage/arm64" "$stage/x86_64" -output "$exe"
+    lipo "$exe" -verify_arch arm64 x86_64
+    lipo "$app/Contents/Frameworks/Sparkle.framework/Sparkle" -verify_arch arm64 x86_64
+  )
+else
+  compile_mac -o "$exe"
+fi
 cp "$theme/flower-meadow.html" "$theme/pond-botanical.webp" "$theme/pond-botanical-atlas.webp" "$theme/pond-workbench.webp" "$app/Contents/Resources/"
 cp "$root/themes/rain-window/"{rain-window.html,window.jpg,pink-window.jpg} "$app/Contents/Resources/"
 (

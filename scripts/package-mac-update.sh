@@ -6,6 +6,14 @@ export WILDFLOWER_MAC_VERSION="${1:?Usage: bash scripts/package-mac-update.sh VE
 export WILDFLOWER_MAC_BUILD="${2:?Specify an increasing Mac build number}"
 [[ "$WILDFLOWER_MAC_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ "$WILDFLOWER_MAC_BUILD" =~ ^[1-9][0-9]*$ ]]
+export WILDFLOWER_SPARKLE_DIR="${WILDFLOWER_SPARKLE_DIR:-$root/artifacts/sparkle-2.11.0}"
+export WILDFLOWER_NOTARY_PROFILE="${WILDFLOWER_NOTARY_PROFILE:-wildflower-desktop}"
+if [[ -z "${WILDFLOWER_MAC_IDENTITY:-}" ]]; then
+  identities="$(security find-identity -v -p codesigning | awk '/"Developer ID Application:/ {print $2}')"
+  if [[ "$identities" =~ ^[[:xdigit:]]{40}$ ]]; then
+    export WILDFLOWER_MAC_IDENTITY="$identities"
+  fi
+fi
 : "${WILDFLOWER_MAC_IDENTITY:?Set WILDFLOWER_MAC_IDENTITY to a Developer ID Application identity}"
 : "${WILDFLOWER_NOTARY_PROFILE:?Set WILDFLOWER_NOTARY_PROFILE to a notarytool Keychain profile}"
 : "${WILDFLOWER_SPARKLE_DIR:?Specify the official Sparkle distribution directory}"
@@ -14,6 +22,7 @@ if ! security find-identity -v -p codesigning | grep -F 'Developer ID Applicatio
   echo "The requested Developer ID Application identity is not available in Keychain." >&2
   exit 1
 fi
+xcrun notarytool history --keychain-profile "$WILDFLOWER_NOTARY_PROFILE" >/dev/null
 WILDFLOWER_SPARKLE_PUBLIC_KEY="$("$WILDFLOWER_SPARKLE_DIR/bin/generate_keys" --account "$account" -p)"
 export WILDFLOWER_SPARKLE_PUBLIC_KEY
 
@@ -47,7 +56,7 @@ archive="WildflowerDesktop-mac-$WILDFLOWER_MAC_VERSION-$WILDFLOWER_MAC_BUILD.zip
 ditto -c -k --keepParent "$app" "$stage/release/$archive"
 "$WILDFLOWER_SPARKLE_DIR/bin/generate_appcast" --account "$account" --maximum-deltas 0 \
   --download-url-prefix https://github.com/qshanx/wildflower-desktop/releases/download/update-feed/ \
-  -o mac-appcast.xml "$stage/release"
+  -o "$stage/release/mac-appcast.xml" "$stage/release"
 test -s "$stage/release/mac-appcast.xml"
 
 dmg="$stage/release/WildflowerDesktop-mac-$WILDFLOWER_MAC_VERSION-$WILDFLOWER_MAC_BUILD.dmg"

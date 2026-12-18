@@ -6,7 +6,8 @@ mode="${2:---check}"
 [[ "$mode" == --check || "$mode" == --publish ]]
 repo=qshanx/wildflower-desktop
 tag=update-feed
-: "${WILDFLOWER_SPARKLE_DIR:?Specify the official Sparkle distribution directory}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export WILDFLOWER_SPARKLE_DIR="${WILDFLOWER_SPARKLE_DIR:-$root/artifacts/sparkle-2.11.0}"
 account="${WILDFLOWER_SPARKLE_ACCOUNT:-wildflower-desktop}"
 feed="$out/mac-appcast.xml"
 zip=("$out"/WildflowerDesktop-mac-*.zip)

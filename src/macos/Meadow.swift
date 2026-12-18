@@ -8,7 +8,14 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     let preview = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 690),
                            styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
     let desktop = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
-    let web = WKWebView()
+    let web: WKWebView = {
+        if #available(macOS 14, *), ProcessInfo.processInfo.arguments.contains("--update-probe") {
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "7AEBA73C-17FC-46E2-8CAC-900337EEB915")!)
+            return WKWebView(frame: .zero, configuration: config)
+        }
+        return WKWebView()
+    }()
     var tray: NSStatusItem!
     var desktopItem: NSMenuItem!
     var monitor: Any?
@@ -59,6 +66,9 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         if !smoke && !checkingReload {
             let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
             updateController = controller
+            if ProcessInfo.processInfo.arguments.contains("--update-probe"), controller.updater.automaticallyChecksForUpdates {
+                controller.updater.checkForUpdatesInBackground()
+            }
             menu.insertItem(.separator(), at: menu.items.count - 1)
             let check = NSMenuItem(title: "检查程序更新…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
             check.target = controller
@@ -265,7 +275,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     @objc func quit() { unmount(); NSApp.terminate(nil) }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if ProcessInfo.processInfo.arguments.contains("--update-probe") {
+        if ProcessInfo.processInfo.arguments.contains("--update-probe") && !checkingReload && !ProcessInfo.processInfo.arguments.contains("--smoke") {
             web.evaluateJavaScript("data.flowers.length") { value, _ in
                 print("Update probe loaded garden: \(value as? Int ?? -1) plants")
                 fflush(stdout)

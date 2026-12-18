@@ -42,7 +42,9 @@ if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then
   mkdir -p "$app/Contents/Frameworks"
   ditto --norsrc "$WILDFLOWER_SPARKLE_DIR/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
   /usr/libexec/PlistBuddy -c 'Add :LSMinimumSystemVersion string 14.0' "$plist"
-  /usr/libexec/PlistBuddy -c 'Add :SUFeedURL string https://github.com/qshanx/wildflower-desktop/releases/download/update-feed/mac-appcast.xml' \
+  feed=update-feed
+  if [[ "${WILDFLOWER_FREE_PREVIEW:-}" == 1 ]]; then feed=mac-preview-feed; fi
+  /usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://github.com/qshanx/wildflower-desktop/releases/download/$feed/mac-appcast.xml" \
     -c "Add :SUPublicEDKey string $WILDFLOWER_SPARKLE_PUBLIC_KEY" \
     -c 'Add :SUEnableAutomaticChecks bool true' \
     -c 'Add :SUAutomaticallyUpdate bool true' \

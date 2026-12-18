@@ -51,7 +51,7 @@ jobs:
           mkdir dist
           for arch in x64 arm64; do
             dir="packages/windows-$V-$arch"
-            cp "$dir/WildflowerDesktop-win-$arch-Setup.exe" "$dir/releases.win-$arch.json" "$dir/WildflowerDesktop-$V-win-$arch-full.nupkg" dist/
+            cp "$dir/WildflowerDesktop-win-$arch-Setup.exe" "$dir/releases.win-$arch.json" "$dir/WildflowerDesktop-$V-win-$arch-full.nupkg" "$dir/WildflowerDesktop-$V-win-$arch-delta.nupkg" dist/
           done
           cd dist
           sha256sum * > SHA256SUMS.txt

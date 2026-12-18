@@ -61,6 +61,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-${{ inputs.version }}-${{ matrix.arch }}
+          name: native-${{ inputs.version }}-${{ matrix.arch }}
           path: artifacts/releases/${{ matrix.arch }}/
+          if-no-files-found: error
+  delta:
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-${{ inputs.version }}-${{ matrix.arch }}
+          path: packages
+      - run: dotnet tool install --global vpk --version 1.2.161
+      - run: bash scripts/windows-delta.sh
+        env:
+          V: ${{ inputs.version }}
+          RID: win-${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ inputs.version }}-${{ matrix.arch }}
+          path: packages/
           if-no-files-found: error

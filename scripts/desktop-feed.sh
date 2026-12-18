@@ -13,10 +13,20 @@ if [[ "$CHANNEL" == windows ]]; then
     index="releases.win-$arch.json"
     versions=$(jq -er '.Assets[].Version' "current/$index")
     for old in $versions; do newer "$old"; done
-    file="WildflowerDesktop-$V-win-$arch-full.nupkg"
     test -s "dist/WildflowerDesktop-win-$arch-Setup.exe"
-    jq -e --arg version "$V" --arg file "$file" --arg sha "$(sha256sum "dist/$file" | cut -d' ' -f1)" --argjson size "$(stat -c %s "dist/$file")" '
-      (.Assets | length == 1) and (.Assets[0] | .PackageId=="WildflowerDesktop" and .Type=="Full" and .Version==$version and .FileName==$file and .Size==$size and (.SHA256|ascii_downcase)==$sha)' "dist/$index"
+    jq -e '(.Assets|map(.Type)|sort)==["Delta","Full"]' "dist/$index"
+    for type in Full Delta; do
+      file="WildflowerDesktop-$V-win-$arch-$(printf '%s' "$type" | tr 'A-Z' 'a-z').nupkg"
+      test -s "dist/$file"
+      jq -e --arg version "$V" --arg type "$type" --arg file "$file" \
+        --arg sha "$(sha256sum "dist/$file" | cut -d' ' -f1)" \
+        --arg sha1 "$(sha1sum "dist/$file" | cut -d' ' -f1)" \
+        --argjson size "$(stat -c %s "dist/$file")" '
+        .Assets[] | select(.Type==$type) |
+        .PackageId=="WildflowerDesktop" and .Version==$version and .FileName==$file and
+        .Size==$size and (.SHA256|ascii_downcase)==$sha and (.SHA1|ascii_downcase)==$sha1' "dist/$index"
+    done
+    test "$(stat -c %s "dist/WildflowerDesktop-$V-win-$arch-delta.nupkg")" -lt "$(stat -c %s "dist/WildflowerDesktop-$V-win-$arch-full.nupkg")"
   done
   (cd dist && sha256sum -c SHA256SUMS.txt && sha256sum *.exe *.nupkg *.json | sort > ../checked && sort SHA256SUMS.txt | cmp - ../checked)
 elif [[ "$CHANNEL" == pond-garden ]]; then
@@ -32,5 +42,5 @@ else
   exit 1
 fi
 digest=$(sha256sum dist/SHA256SUMS.txt | cut -d' ' -f1)
-echo "Verified $CHANNEL $V · SHA256 `$digest`" >> "$GITHUB_STEP_SUMMARY"
+echo "Verified $CHANNEL $V · SHA256 $digest" >> "$GITHUB_STEP_SUMMARY"
 [[ -z "$ACCEPTANCE" || "$digest" == "$ACCEPTANCE" ]]

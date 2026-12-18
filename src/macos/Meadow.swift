@@ -31,6 +31,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     var theme = Theme.pond
     var pink: Bool { theme == .pink }
 #if canImport(Sparkle)
+    var availableVersion: String?
     var updateController: SPUStandardUpdaterController?
 
     @objc func toggleAutomaticUpdates(_ item: NSMenuItem) {
@@ -67,7 +68,7 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         tray.button?.toolTip = "窗外 · 左键打开种子篮，选种后左键种花"
 #if canImport(Sparkle)
         if !smoke && !checkingReload {
-            let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
             updateController = controller
             if ProcessInfo.processInfo.arguments.contains("--update-probe"), controller.updater.automaticallyChecksForUpdates {
                 controller.updater.checkForUpdatesInBackground()
@@ -443,6 +444,20 @@ final class Meadow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         }
     }
 }
+
+#if canImport(Sparkle)
+extension Meadow: SPUUpdaterDelegate {
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        availableVersion = item.displayVersionString
+        library.state()
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        availableVersion = nil
+        library.state()
+    }
+}
+#endif
 
 @main
 struct Launch {

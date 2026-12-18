@@ -37,7 +37,10 @@ test('library preview leaves the garden alone and accepts only supported media',
       localStorage.setItem('pond-garden-v2','original');
       const state={version:'test',catalog,base:['pond','rain','pink'],local:[],favorites:[],speeds:{},
         installed:{pond:1,rain:1,pink:1},active:'pond',updater:true,auto:true};
-      window.webkit={messageHandlers:{library:{postMessage({action,item}){
+      window.webkit={messageHandlers:{library:{postMessage({action,item,value}){
+        if(action==='auto')state.auto=value;
+        if(action==='check')window.checkedUpdate=true;
+        window.mockState=state;
         if(action==='favorite')state.favorites=[item.id];
         window.libraryState(state);
       }}}};
@@ -59,8 +62,12 @@ test('library preview leaves the garden alone and accepts only supported media',
     await page.getByRole('searchbox').fill('粉暮');
     assert.equal(await page.locator('article').count(),1);
     assert.equal(await page.getByText('更新中心').count(),0);
-    assert.equal(await page.locator('#settings.has-update').count(),1);
-    assert.equal(await page.locator('#version').innerText(),'↑ 更新');
+    assert.equal(await page.locator('#downloadUpdate').innerText(),'↓ 壁纸更新');
+    await page.getByRole('checkbox').uncheck();
+    await page.getByRole('checkbox').check();
+    await page.evaluate(()=>window.libraryState({...window.mockState,availableVersion:'0.1.19'}));
+    await page.getByText('↓ 更新到 0.1.19').click();
+    assert.equal(await page.evaluate(()=>window.checkedUpdate),true);
     await page.locator('#settings').click();
     await page.getByRole('button',{name:'检查更新'}).waitFor();
     assert.equal(await page.getByRole('checkbox').isChecked(),true);

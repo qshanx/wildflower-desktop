@@ -79,6 +79,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
 #if canImport(Sparkle)
         if let updater = app.updateController?.updater {
             data["updater"] = true
+            data["availableVersion"] = app.availableVersion
             data["auto"] = updater.automaticallyChecksForUpdates
             data["update"] = "自动检查间隔 6 小时，下载后退出时安装。"
         }

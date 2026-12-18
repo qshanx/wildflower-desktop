@@ -5,7 +5,7 @@ const icons=['M3 10h18L18 4H6z M5 11v9h14v-9 M10 20v-6h4v6','M3 5h18v14H3z M3 17
 const raw='https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/'
 let directoryStatus='正在检查壁纸更新…'
 let s,tab=0,filter='全部',busy='',remote=[],timer,hover
-const search=document.querySelector('input')
+const search=document.querySelector('input[type=search]')
 function send(action,item={},value=null){
  const msg={action,item,value}
  if(window.webkit?.messageHandlers?.library)window.webkit.messageHandlers.library.postMessage(msg)
@@ -126,12 +126,15 @@ function render(){
  stopHover()
  const all=catalog(),updates=all.filter(upgrade)
  nav.forEach((b,i)=>b.classList.toggle('on',i===tab))
- const available=!!(updates.length||s.pending)
- nav[3].classList.toggle('has-update',available)
- nav[3].title='软件设置 · 版本 '+s.version+(available?' · 有更新':'')
- nav[3].setAttribute('aria-label',available?'软件设置，有更新':'软件设置')
+ const auto=$('autoUpdate'),download=$('downloadUpdate')
+ auto.checked=!!s.auto
+ auto.disabled=!s.updater
+ auto.onchange=()=>send('auto',{},auto.checked)
+ download.hidden=!(s.availableVersion||s.pending||updates.length)
+ download.textContent=s.availableVersion?'↓ 更新到 '+s.availableVersion:s.pending?'↓ 安装更新':'↓ 壁纸更新'
+ download.onclick=()=>s.availableVersion?send('check'):s.pending?send('install'):go(3)
  $('tips').replaceChildren();$('grid').replaceChildren();$('panel').replaceChildren();$('filters').replaceChildren()
- $('version').textContent=available?'↑ 更新':'v'+s.version
+ $('version').textContent='v'+s.version
  document.querySelector('h1').textContent=pages[tab]
  search.hidden=tab>2;$('refresh').hidden=tab===3
  $('stop').hidden=!s.active
@@ -142,10 +145,7 @@ function render(){
   const check=button('检查更新',()=>{send('check');refresh()},'outline')
   check.disabled=!!busy||!s.updater;row.append(check)
   if(s.pending)row.append(button('安装更新',()=>send('install'),'primary'))
-  const label=node('label',' 自动检查并下载更新'),auto=node('input')
-  auto.type='checkbox';auto.checked=s.auto;auto.disabled=!!busy||!s.updater;auto.onchange=()=>send('auto',{},auto.checked)
-  label.prepend(auto)
-  box.append(row,node('p',s.updater?s.update||'程序更新与壁纸下载分开管理。':'此构建未包含程序更新器。'),label)
+  box.append(row,node('p',s.updater?s.update||'程序更新与壁纸下载分开管理。':'此构建未包含程序更新器。'))
   $('panel').append(box)
   const walls=node('div',null,'box'),wallRow=node('div',null,'row')
   wallRow.append(node('h2','壁纸更新'),button('刷新目录',refresh,'outline'))

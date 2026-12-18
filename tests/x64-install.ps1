@@ -24,10 +24,11 @@ function installVerified($path,$hash,$version){
 $oldHash=if($arm){'20cb64e1dca9d7f0a12b7c7c432eb1c4abf065a91540f63d0ad06deb6e25bdee'}else{'e1fbebec38c8a67cd137f26ab5099b7201330618c99778d4b7aac6d6a6d51ae8'}
 installVerified "$pwd\WildflowerDesktop-0.1.9-win-$arch-Setup.exe" $oldHash '0.1.9'
 
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9367'
+
 $packages="$env:LOCALAPPDATA\WildflowerDesktop\packages"
 $expected=if($arm){'5D78DD8137F108007FEA66A39CF4E593AED418226C8E760707A0FEF226B0E26B'}else{'A23F32270305FD41DCA6E6615577E3168414C977559CB3E83CE002039C7F01E0'}
 function verifySave($stage){
+ sleep 6
  node tests/check-saved-garden.mjs $stage
  if($LASTEXITCODE){throw "save mismatch $stage"}
 }

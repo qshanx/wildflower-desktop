@@ -56,4 +56,4 @@
   $('stop').click();
   await wait(()=>!busy&&!s.active,'stop');
   report('PASS');
-})().catch(e=>send('qa',{},'FAIL '+String(e).slice(0,110)));
+})().catch(e=>send('qa',{},'FAIL '+String(e).split("：")[0].slice(0,68)));

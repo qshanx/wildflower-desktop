@@ -34,6 +34,9 @@ jobs:
               return;
           }
           '@
+          $src=$src.Replace('SendState("操作失败，请重试。" + ex.Message);','Console.WriteLine(ex.GetType().Name); File.AppendAllText(Path.Combine(DesktopHost.DataDirectory,"checks.txt"),"HOST "+ex.GetType().Name+" "+ex.HResult+" "+ex.TargetSite?.Name+Environment.NewLine); SendState("操作失败，请重试。");')
+          $src=$src.Replace('await check.LoadThemeAsync(stage,kind);','await check.LoadThemeAsync(stage,kind); File.AppendAllText(Path.Combine(DesktopHost.DataDirectory,"checks.txt"),"validated first frame"+Environment.NewLine);')
+          $src=$src.Replace('Directory.Move(stage,dest);','File.AppendAllText(Path.Combine(DesktopHost.DataDirectory,"checks.txt"),"committing"+Environment.NewLine); Directory.Move(stage,dest);')
           $src.Replace('var action = request.GetProperty("action").GetString();',$tracer+'var action = request.GetProperty("action").GetString();') | Set-Content $file
           (Get-Content library/app.js -Raw).Replace('wildflower-desktop/main/',"wildflower-desktop/$revision/") | Set-Content library/app.js
           Get-Content tests/exercise.js -Raw | Add-Content library/app.js
@@ -52,3 +55,32 @@ jobs:
           if($LASTEXITCODE){throw 'compile'}
       - shell: powershell
         run: ./tests/winter-check.ps1
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise isolated WebKit library on a Mac desktop
+        run: |
+          set -eo pipefail
+          mkdir -p artifacts/qa
+          cp tests/exercise.js tests/verify-mac.py artifacts/qa
+          bash scripts/build-mac.sh "$PWD/artifacts/qa/Winter.app" local.wildflower.winter.smoke
+          export TC_TEST="$RUNNER_TEMP/media"
+          mkdir "$TC_TEST"
+          python3 artifacts/qa/verify-mac.py a4de7fc6b53abd855d829c47af69e18765e0512e
+          artifacts/qa/Probe.app/Contents/MacOS/Meadow | tee observations.log
+          grep -Fx PASS observations.log
+          cmp themes/tianchi/tianchi.mp4 "$TC_TEST/tianchi/tianchi.mp4"
+          test ! -d "$TC_TEST/tianchi-winter"
+          python3 - <<'PY'
+          from pathlib import Path
+          lines=[s.split() for s in Path("observations.log").read_text().splitlines() if s.startswith("SAMPLE ")]
+          for id in ("tianchi-winter","tianchi"):
+              movie=[row for row in lines if row[1:5]==[id,"true","true","movie"] and row[7]=="false"]
+              assert len(movie)>=2 and float(movie[1][5])-float(movie[0][5])>0.3
+              assert all((int(row[-1])>100)==(id=="tianchi-winter") for row in movie)
+          PY

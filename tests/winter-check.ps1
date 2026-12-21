@@ -1,0 +1,53 @@
+$ErrorActionPreference='Stop'
+if($env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw "Disposable desktops only"}
+$dir="$env:LOCALAPPDATA\WildflowerDesktopData"
+if(Test-Path $dir){throw "Expected a clean profile"}
+. "$PSScriptRoot\x64-ui.ps1"
+New-Item -ItemType Directory $dir | Out-Null
+Set-Content "$dir\settings.json" '{"AutomaticUpdates":false,"DesktopApplied":false}' -Encoding UTF8
+$proc=Start-Process "$pwd\stage\WildflowerDesktop.exe" '--diagnostics' -PassThru
+$report="$dir\checks.txt"
+$received=0
+$seen=@()
+$active=''
+$loaded=$false
+$previous=-1
+for($i=0;$i -lt 180;$i++) {
+ Start-Sleep 1
+ if ($proc.HasExited) {throw 'unexpected exit'}
+ if(!(Test-Path $report)){continue}
+ $lines=@(Get-Content $report -Encoding UTF8)
+ while($received -lt $lines.Length) {
+   $msg=$lines[$received++]
+   Write-Host $msg
+   if ($msg -match '^FAIL') {throw "library failed"}
+   if ($msg -eq 'INSTALLED tianchi-winter'){
+     $folder="$dir\Wallpapers\tianchi-winter"
+     if((Get-FileHash "$folder\tianchi.mp4").Hash -ne (Get-FileHash themes/tianchi-winter/winter.mp4).Hash){throw "media"}
+     if((Get-FileHash "$folder\tianchi.jpg").Hash -ne (Get-FileHash library/tianchi-winter-cover.jpg).Hash){throw "cover"}
+     Write-Host "Verified winter download and matching cover"
+   }
+   if ($msg -match '^ACTIVE (.+)'){
+     $active=$Matches[1];$previous=-1;$loaded=$false
+     $settings=Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
+     if(!$settings.DesktopApplied -or (($active -eq 'tianchi-winter') -ne ($settings.Plugin -eq 'tianchi-winter'))){throw "active ID"}
+   }
+   if ($msg -eq 'PASS'){
+     if(($seen -join ',') -ne 'tianchi,tianchi-winter,tianchi'){throw "missing desktop playback: $seen"}
+     if(Test-Path "$dir\Wallpapers\tianchi-winter"){throw "winter still present"}
+     Write-Host 'PASS genuine desktop frames, selected season and removal'
+     exit 0
+   }
+ }
+ if($active -notmatch '^tianchi' -or $loaded -or !(Test-Path "$dir\diagnostics.json")){continue}
+ $d=Get-Content "$dir\diagnostics.json" -Raw | ConvertFrom-Json
+ if(!$d.desktop -or !$d.ready -or !$d.page.clock -or $d.paused -or $d.page.paused){continue}
+ if(($active -eq 'tianchi-winter') -ne ($d.page.red -gt 100)){continue}
+ if($previous -ge 0 -and $d.page.clock -gt $previous+.2) {
+   Write-Host "Playing $active red=$($d.page.red) t=$previous -> $($d.page.clock)"
+   $seen+=$active
+   $loaded=$true
+ }
+ $previous=$d.page.clock
+}
+throw 'timeout'

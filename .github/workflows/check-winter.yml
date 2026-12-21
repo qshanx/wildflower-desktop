@@ -47,7 +47,7 @@ jobs:
             const canvas=document.createElement("canvas");
             const c=canvas.getContext("2d");
             if(lake.readyState>=2)c.drawImage(lake,100,600,1,1,0,0,1,1);
-            return {...diagnostic(),clock:lake.currentTime,red:c.getImageData(0,0,1,1).data[0]};
+            return {...diagnostic(),hidden:document.hidden,reduced:reduced.matches,clock:lake.currentTime,red:c.getImageData(0,0,1,1).data[0]};
           };
           </script>
           '@
@@ -66,6 +66,10 @@ jobs:
       - name: Exercise isolated WebKit library on a Mac desktop
         run: |
           set -eo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          defaults read com.apple.universalaccess reduceMotion || true
+          defaults write com.apple.universalaccess reduceMotion -bool false || true
+          defaults read com.apple.universalaccess reduceMotion || true
           mkdir -p artifacts/qa
           cp tests/exercise.js tests/verify-mac.py artifacts/qa
           bash scripts/build-mac.sh "$PWD/artifacts/qa/Winter.app" local.wildflower.winter.smoke

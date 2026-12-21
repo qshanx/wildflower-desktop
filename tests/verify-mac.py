@@ -26,7 +26,6 @@ sw=sw.replace('        switch action {','''        switch action {
                 for delay in [0.7, 3.4, 6.8] {
                     DispatchQueue.main.asyncAfter(deadline:.now()+delay) {
                         if desktopWeb !== self.app.web { return }
-                        if delay == 3.4 { self.app.updateVisibility(self.app.desktop) }
                         let js = """
                         (()=>{
                           const d=window.meadowDiagnostics?.(), v=document.querySelector('video');

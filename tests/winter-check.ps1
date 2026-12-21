@@ -28,7 +28,12 @@ for($i=0;$i -lt 180;$i++) {
      Write-Host "Verified winter download and matching cover"
    }
    if ($msg -match '^ACTIVE (.+)'){
-     $active=$Matches[1];$previous=-1;$loaded=$false
+     $active=$Matches[1];
+     if($active -match '^tianchi'){
+       (New-Object -ComObject Shell.Application).MinimizeAll()
+       [void][W]::ShowWindow((Get-Process WildflowerDesktop).MainWindowHandle,6)
+     }
+     $previous=-1;$loaded=$false
      $settings=Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
      if(!$settings.DesktopApplied -or (($active -eq 'tianchi-winter') -ne ($settings.Plugin -eq 'tianchi-winter'))){throw "active ID"}
    }
@@ -41,12 +46,14 @@ for($i=0;$i -lt 180;$i++) {
  }
  if($active -notmatch '^tianchi' -or $loaded -or !(Test-Path "$dir\diagnostics.json")){continue}
  $d=Get-Content "$dir\diagnostics.json" -Raw | ConvertFrom-Json
+ Write-Host "SAMPLE $active desktop=$($d.desktop) paused=$($d.paused) frames=$($d.page.frameCount) time=$($d.page.clock) motionReduced=$($d.page.reduced) hidden=$($d.page.hidden) red=$($d.page.red)"
  if(!$d.desktop -or !$d.ready -or !$d.page.clock -or $d.paused -or $d.page.paused){continue}
  if(($active -eq 'tianchi-winter') -ne ($d.page.red -gt 100)){continue}
  if($previous -ge 0 -and $d.page.clock -gt $previous+.2) {
    Write-Host "Playing $active red=$($d.page.red) t=$previous -> $($d.page.clock)"
    $seen+=$active
    $loaded=$true
+   [void][W]::ShowWindow((Get-Process WildflowerDesktop).MainWindowHandle,9)
  }
  $previous=$d.page.clock
 }

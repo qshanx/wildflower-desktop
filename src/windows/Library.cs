@@ -206,7 +206,19 @@ internal sealed partial class ManagerForm
                 check.Close();
             }
             if (Directory.Exists(dest)) Directory.Move(dest,backup);
-            try { Directory.Move(stage,dest); }
+            try
+            {
+                // The WebView2 media process can briefly retain the file after its window closes.
+                for (var attempt = 0; ; attempt++)
+                {
+                    try { Directory.Move(stage,dest); break; }
+                    catch (IOException ex) when (video && attempt < 5 &&
+                        ex.HResult is unchecked((int)0x80070005) or unchecked((int)0x80070020))
+                    {
+                        await Task.Delay(80 << attempt);
+                    }
+                }
+            }
             catch { if (Directory.Exists(backup)) Directory.Move(backup,dest); throw; }
             plugins[id] = item;
             if (Directory.Exists(backup)) Directory.Delete(backup,true);

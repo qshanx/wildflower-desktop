@@ -23,7 +23,7 @@ test('library preview leaves the garden alone and accepts only supported media',
     const page=await browser.newPage({viewport:{width:1080,height:705}});
     page.setDefaultTimeout(7000);
     const next={...catalog.find(t=>t.id==='rain'),version:2};
-    await page.route('https://raw.githubusercontent.com/**',r=>r.fulfill({
+    await page.route('https://raw.githubusercontent.com/**',r=>r.request().resourceType()==='media'?r.abort():r.fulfill({
       json:[next,{...next,id:'bad',path:'../bad.js'}],headers:{'access-control-allow-origin':'*'}
     }));
     await page.route('https://library.wildflower.local/**',r=>{
@@ -47,7 +47,24 @@ test('library preview leaves the garden alone and accepts only supported media',
     },catalog);
     await page.goto('https://library.wildflower.local/index.html');
     await page.getByRole('button',{name:'更新',exact:true}).waitFor();
-    assert.equal(await page.locator('article').count(),4);
+    assert.equal(await page.locator('article').count(),catalog.length);
+    await page.getByRole('button',{name:'自然视频',exact:true}).click();
+    await page.getByRole('searchbox').fill('天池');
+    assert.deepEqual(await page.locator('article h2').allTextContents(),['天池晨风','冬天的天池']);
+    for(const id of ['tianchi','tianchi-winter']){
+      const card=page.locator('article[data-id="'+id+'"]');
+      assert.equal(await card.locator('img').getAttribute('src'),id+'-cover.jpg');
+      const media=await card.evaluate(article=>{
+        article.querySelector('.cover').click();
+        const video=document.querySelector('#screen video');
+        return [video.dataset.id,video.src,video.muted,video.loop];
+      });
+      const item=catalog.find(t=>t.id===id);
+      assert.deepEqual(media,[id,'https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/themes/'+item.path,true,true]);
+      await page.getByText('关闭',{exact:true}).click();
+    }
+    await page.getByRole('searchbox').fill('');
+    await page.getByRole('button',{name:'全部',exact:true}).click();
     await page.locator('article').first().getByText('预览').click();
     const frame=await (await page.locator("#screen iframe").elementHandle()).contentFrame();
     await frame.waitForFunction(()=>window.meadowDiagnostics?.().ready);

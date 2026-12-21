@@ -196,7 +196,8 @@ internal sealed partial class ManagerForm
         try
         {
             File.Copy(Path.Combine(folder,file),Path.Combine(stage,file));
-            if (video) File.Copy(Path.Combine(folder,"tianchi.jpg"),Path.Combine(stage,"tianchi.jpg"));
+            var cover = Path.Combine(StorePath,id+"-cover.jpg");
+            if (video && File.Exists(cover)) File.Copy(cover,Path.Combine(stage,"tianchi.jpg"));
             await File.WriteAllBytesAsync(Path.Combine(stage,video ? "tianchi.mp4":kind == WallpaperTheme.PinkRain ? "pink-window.jpg":"window.jpg"),bytes);
             File.WriteAllText(Path.Combine(stage,"plugin.json"),item.GetRawText());
             using (var check = new DesktopHost(false,false,false))

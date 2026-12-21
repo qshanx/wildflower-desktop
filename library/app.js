@@ -105,7 +105,7 @@ function card(t){
  const el=node('article'),cover=button('',()=>view(t),'cover')
  el.dataset.id=t.id
  const img=node('img');img.alt=t.name;img.loading='lazy'
- img.src=['pond','rain','pink','tianchi'].includes(t.id)?t.id+'-cover.jpg':raw+'library/'+t.id+'-cover.jpg'
+ img.src=s.catalog.some(item=>item.id===t.id)?t.id+'-cover.jpg':raw+'library/'+t.id+'-cover.jpg'
  cover.append(img,node('span',category(t)))
  cover.onmouseenter=()=>{
   stopHover()

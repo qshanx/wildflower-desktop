@@ -154,7 +154,12 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                 let media = kind == "video" ? "tianchi.mp4" : kind == "pink" ? "pink-window.jpg" : "window.jpg"
                 try self.fm.copyItem(at:self.resources.appendingPathComponent(entry),to:stage.appendingPathComponent(entry))
                 try self.fm.copyItem(at:file,to:stage.appendingPathComponent(media))
-                if kind == "video" { try self.fm.copyItem(at:self.resources.appendingPathComponent("tianchi.jpg"),to:stage.appendingPathComponent("tianchi.jpg")) }
+                if kind == "video" {
+                    let cover = self.resources.appendingPathComponent(id+"-cover.jpg")
+                    if self.fm.fileExists(atPath:cover.path) {
+                        try self.fm.copyItem(at:cover,to:stage.appendingPathComponent("tianchi.jpg"))
+                    }
+                }
                 try JSONSerialization.data(withJSONObject:item).write(to:stage.appendingPathComponent("plugin.json"))
                 DispatchQueue.main.async {
                     self.busy = false

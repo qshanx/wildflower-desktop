@@ -239,7 +239,7 @@ internal sealed partial class ManagerForm : Form
             SetUsage(pondUsage, activeTheme == WallpaperTheme.Pond ? current : "未应用");
             SetUsage(rainUsage, activeTheme == WallpaperTheme.Rain ? current : "未应用");
             SetUsage(pinkUsage, activeTheme == WallpaperTheme.PinkRain ? current : "未应用");
-            SetUsage(tianchiUsage, activeTheme == WallpaperTheme.Tianchi ? current : "未应用");
+            SetUsage(tianchiUsage, ActiveId == "tianchi" ? current : "未应用");
             restore.Enabled = host is { IsDesktop: true };
             operations.Release();
             SendState();
@@ -303,7 +303,12 @@ internal sealed partial class ManagerForm : Form
             await candidate.LoadThemeAsync(ThemeDirectory(theme), theme);
             if (theme == WallpaperTheme.Tianchi) await candidate.SetPlaybackAsync(speeds.GetValueOrDefault(currentPlugin ?? "tianchi", 1));
             host = candidate;
-            status.Text = theme == WallpaperTheme.Tianchi ? (desktop ? "天池晨风已应用到主屏幕。" : "正在预览天池晨风。") : desktop ? (theme == WallpaperTheme.Pond ? "已应用池塘花园。回到桌面，左键开篮、选花、点草地。" : "已应用到主屏幕。回到桌面，左键点玻璃。") : "预览中。应用后可在真实桌面种花。";
+            if (theme == WallpaperTheme.Tianchi)
+            {
+                var name = currentPlugin == null ? "天池晨风" : plugins[currentPlugin].GetProperty("name").GetString();
+                status.Text = desktop ? $"{name}已应用到主屏幕。" : $"正在预览{name}。";
+            }
+            else status.Text = desktop ? (theme == WallpaperTheme.Pond ? "已应用池塘花园。回到桌面，左键开篮、选花、点草地。" : "已应用到主屏幕。回到桌面，左键点玻璃。") : "预览中。应用后可在真实桌面种花。";
         }
         catch { candidate.Close(); throw; }
     }

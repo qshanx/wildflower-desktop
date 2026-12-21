@@ -123,6 +123,17 @@ $wall=$catalog | Where-Object { $_.id -notin @('pond','rain','pink','tianchi') }
 if($wall.kind -eq 'video'){
  $installed=Join-Path "$dir/Wallpapers" $wall.id
  if(Test-Path $installed){throw 'Expected a new wallpaper download'}
+ $cache=Join-Path "$dir/Wallpapers/.downloads" "$($wall.sha).mp4"
+ $previewIndex=[array]::IndexOf([string[]]$catalog.id,[string]$wall.id)
+ click '预览' $previewIndex
+ $length=(Get-Item ("themes/"+$wall.path)).Length
+ for($i=0;$i -lt 60;$i++){
+  sleep 2
+  if((Test-Path $cache) -and (Get-Item $cache).Length -eq $length){break}
+ }
+ if($i -eq 60 -or (Test-Path $installed)){throw 'Preview must cache without installing'}
+ if((Get-FileHash $cache).Hash -ne $wall.sha){throw 'Unexpected cached video'}
+ note "Preview cache verified for $($wall.id)"
  click '下载' 0
  for($i=0;$i -lt 60;$i++){
   sleep 2

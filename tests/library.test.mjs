@@ -12,6 +12,7 @@ test('catalog uses verified media and unique IDs',async()=>{
     assert.ok((await readFile('library/'+item.id+'-cover.jpg')).length);
     if(item.id==='pond')continue;
     assert.match(item.path,/^[a-z0-9-]+\/[a-z0-9-]+\.(jpg|mp4)$/);
+    if(item.preview)assert.ok((await readFile('library/'+item.id+'-preview.mp4')).length);
     const media=await readFile('themes/'+item.path);
     assert.equal(createHash('sha256').update(media).digest('hex'),item.sha);
   }
@@ -135,3 +136,43 @@ test('offline Mac videos stay local on errors and removal leaves the Windows rou
     assert.deepEqual(await preview(),['https://media.wildflower.local/offline-test/tianchi.mp4','',true]);
   }finally{await browser.close()}
 });
+
+test('preview shares the download, shows throughput and keeps cached video out of My Wallpapers',async()=>{
+  const browser=await chromium.launch()
+  try{
+    const page=await browser.newPage({viewport:{width:640,height:640}})
+    const item=catalog.find(t=>t.id==='moonrise')
+    const network=[]
+    await page.route('https://raw.githubusercontent.com/**',route=>{
+      network.push(route.request().url())
+      return route.abort()
+    })
+    await page.addInitScript(item=>{
+      window.calls=[]
+      window.webkit={messageHandlers:{library:{postMessage({action}){
+        window.calls.push(action)
+        if(action==='ready')window.libraryState({catalog:[item],base:[],local:[],favorites:[],installed:{},speeds:{},sharedDownloads:true})
+      }}}}
+    },item)
+    await page.goto(new URL('../library/index.html',import.meta.url).href)
+    await page.locator('.cover').click()
+    assert.deepEqual(await page.evaluate(()=>window.calls),['ready','preview'])
+    await page.evaluate(sha=>{
+      window.wallpaperProgress(sha,1000000,4000000,500000)
+    },item.sha)
+    const progress=await page.locator('#viewer [role=status]').innerText()
+    assert.match(progress,/25%.*500 KB\/s.*6 秒/)
+    await page.locator('#viewer').getByText('下载',{exact:true}).click()
+    assert.deepEqual(await page.evaluate(()=>window.calls),['ready','preview','download'])
+    await page.evaluate(sha=>window.wallpaperProgress(sha,2000000,4000000,1000000),item.sha)
+    assert.match(await page.locator('#state').innerText(),/50%.*1\.0 MB\/s.*2 秒/)
+    assert.equal(network.some(u=>u.endsWith('.mp4')),false)
+    await page.getByText('我的壁纸',{exact:true}).click()
+    assert.equal(await page.locator('article').count(),0)
+    await page.evaluate(item=>{
+      const original={...item,sha:item.originalSha,version:1}
+      window.libraryState({catalog:[item],base:[],local:[original],favorites:[],installed:{moonrise:1},speeds:{},sharedDownloads:true})
+    },item)
+    assert.equal(await page.locator('article .primary').innerText(),'应用到桌面')
+  }finally{await browser.close()}
+})

@@ -1,6 +1,5 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -14,6 +13,7 @@ internal sealed partial class ManagerForm
     private static readonly string PluginRoot = Path.Combine(DesktopHost.DataDirectory, "Wallpapers");
     private static readonly HttpClient Media = new(new HttpClientHandler { AllowAutoRedirect = false })
         { MaxResponseContentBufferSize = 128 * 1024 * 1024 };
+    private readonly WallpaperDownload transfers = new(PluginRoot, Media);
     private readonly Dictionary<string, JsonElement> plugins = new();
     private readonly HashSet<string> favorites = new();
     private readonly Dictionary<string, double> speeds = new();
@@ -104,7 +104,7 @@ internal sealed partial class ManagerForm
         var versions = bundled.ToDictionary(id=>id, _=>1);
         foreach (var (id,t) in plugins) versions[id] = t.GetProperty("version").GetInt32();
         var state = new {
-            version = typeof(ManagerForm).Assembly.GetName().Version?.ToString(3), catalog,
+            version = typeof(ManagerForm).Assembly.GetName().Version?.ToString(3), catalog, sharedDownloads = true,
             local = plugins.Values, installed = versions, @base = bundled,
             favorites, speeds, active = ActiveId, updater = true, auto = automatic.Checked,
             pending = programReady || themeReady, update = updateStatus.Text, message = message ?? status.Text
@@ -129,6 +129,15 @@ internal sealed partial class ManagerForm
                 if (!local) entry = catalog.First(x=>x.GetProperty("id").GetString()==id);
                 await RunAsync(()=>ShowThemeAsync(Kind(entry.GetProperty("kind").GetString()),local ? id : null));
                 break;
+            case "preview" when SafeId(id) && !plugins.ContainsKey(id) && t.GetProperty("kind").GetString()=="video":
+                var sha = t.GetProperty("sha").GetString()!;
+                if (!Regex.IsMatch(sha, @"\A[a-f0-9]{64}\z")) return;
+                bool ready;
+                try { await FetchMediaAsync(t); ready = true; }
+                catch (Exception) { ready = false; }
+                if (!store.IsDisposed)
+                    await store.CoreWebView2.ExecuteScriptAsync($"wallpaperPreview('{sha}',{(ready ? "true":"false")})");
+                return;
             case "download" when SafeId(id) && id!="pond":
                 downloading = true;
                 try { await DownloadPluginAsync(id,t); }
@@ -157,6 +166,15 @@ internal sealed partial class ManagerForm
         }
         SendState();
     }
+    private Task<string> FetchMediaAsync(JsonElement item)
+    {
+        var sha = item.GetProperty("sha").GetString()!;
+        return transfers.GetAsync(item.GetProperty("path").GetString()!,sha,(received,total,speed) =>
+        {
+            if (!store.IsDisposed)
+                _ = store.CoreWebView2.ExecuteScriptAsync($"wallpaperProgress('{sha}',{received},{total},{speed})");
+        });
+    }
     private async Task DownloadPluginAsync(string id, JsonElement item)
     {
         var kind = Kind(item.GetProperty("kind").GetString());
@@ -164,28 +182,7 @@ internal sealed partial class ManagerForm
         if (kind == WallpaperTheme.Pond || !Regex.IsMatch(path,@"\A[a-z0-9-]+/[a-z0-9-]+\.(jpg|mp4)\z") ||
             item.GetProperty("version").GetInt32() <= (plugins.TryGetValue(id,out var old) ? old.GetProperty("version").GetInt32() : 0))
             throw new InvalidDataException("无效的壁纸版本");
-        await store.CoreWebView2.ExecuteScriptAsync("libraryProgress('正在下载壁纸资源…')");
-        using var response = await Media.GetAsync("https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/themes/"+path, HttpCompletionOption.ResponseHeadersRead);
-        response.EnsureSuccessStatusCode();
-        using var input = await response.Content.ReadAsStreamAsync();
-        using var output = new MemoryStream();
-        var buffer = new byte[65536];
-        var next = 0;
-        int count;
-        while ((count = await input.ReadAsync(buffer)) != 0)
-        {
-            if (output.Length + count > Media.MaxResponseContentBufferSize) throw new InvalidDataException("资源过大");
-            output.Write(buffer,0,count);
-            if (response.Content.Headers.ContentLength is long size && size > 0 && output.Length * 100 / size >= next)
-            {
-                var percent = output.Length * 100 / size;
-                next = (int)percent + 5;
-                await store.CoreWebView2.ExecuteScriptAsync($"libraryProgress('正在下载 · {percent}%')");
-            }
-        }
-        var bytes = output.ToArray();
-        if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != item.GetProperty("sha").GetString())
-            throw new InvalidDataException("文件校验失败，已保留原版");
+        var cached = await FetchMediaAsync(item);
         var video = kind == WallpaperTheme.Tianchi;
         var folder = Path.Combine(AppContext.BaseDirectory,"themes",video ? "tianchi":"rain-window");
         var file = video ? "tianchi.html":"rain-window.html";
@@ -198,7 +195,7 @@ internal sealed partial class ManagerForm
             File.Copy(Path.Combine(folder,file),Path.Combine(stage,file));
             var cover = Path.Combine(StorePath,id+"-cover.jpg");
             if (video && File.Exists(cover)) File.Copy(cover,Path.Combine(stage,"tianchi.jpg"));
-            await File.WriteAllBytesAsync(Path.Combine(stage,video ? "tianchi.mp4":kind == WallpaperTheme.PinkRain ? "pink-window.jpg":"window.jpg"),bytes);
+            File.Copy(cached,Path.Combine(stage,video ? "tianchi.mp4":kind == WallpaperTheme.PinkRain ? "pink-window.jpg":"window.jpg"));
             File.WriteAllText(Path.Combine(stage,"plugin.json"),item.GetRawText());
             using (var check = new DesktopHost(false,false,false))
             {
@@ -221,6 +218,7 @@ internal sealed partial class ManagerForm
             }
             catch { if (Directory.Exists(backup)) Directory.Move(backup,dest); throw; }
             plugins[id] = item;
+            try { File.Delete(cached); } catch (IOException) { /* WebView may still be closing the preview. */ }
             if (Directory.Exists(backup)) Directory.Delete(backup,true);
         }
         finally { if (Directory.Exists(stage)) Directory.Delete(stage,true); }

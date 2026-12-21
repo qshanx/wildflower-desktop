@@ -27,7 +27,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
     private var installed: [String:Item] = [:]
     private var active = ""
     private var busy = false
-    private var progress: NSKeyValueObservation?
+    private var pending: [String:[(URL?)->Void]] = [:]
     private var favorites: [String] { get { prefs.stringArray(forKey:"favorites") ?? [] } set { prefs.set(newValue,forKey:"favorites") } }
     private var speeds: [String:Double] { get { prefs.dictionary(forKey:"speeds") as? [String:Double] ?? [:] } set { prefs.set(newValue,forKey:"speeds") } }
 
@@ -84,7 +84,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
         var versions = Dictionary(uniqueKeysWithValues:base.map{($0,1)})
         for (id,item) in installed { versions[id] = item["version"] as? Int }
         var data:Item = ["version":Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "开发版",
-            "catalog":catalog,"local":Array(installed.values),"base":base,"installed":versions,"active":active,
+            "sharedDownloads":true,"catalog":catalog,"local":Array(installed.values),"base":base,"installed":versions,"active":active,
             "favorites":favorites,"speeds":speeds,"message":message,"updater":false,"auto":false]
 #if canImport(Sparkle)
         if let updater = app.updateController?.updater {
@@ -117,7 +117,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
         case "remove" where valid(id) && active != id && installed[id] != nil:
             do { try fm.removeItem(at:root.appendingPathComponent(id)); installed[id] = nil }
             catch { state("移除失败，请重试"); return }
-        case "download" where valid(id): download(id,item); return
+        case "preview", "download": download(id,item,preview:action == "preview"); return
 #if canImport(Sparkle)
         case "check": app.updateController?.checkForUpdates(nil)
         case "auto":
@@ -131,21 +131,29 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
         state()
     }
 
-    private func download(_ id:String,_ item:Item) {
-        guard id != "pond", let kind = item["kind"] as? String, ["rain","pink","video"].contains(kind),
-              let path = item["path"] as? String, path.range(of:"^[a-z0-9-]+/[a-z0-9-]+[.](jpg|mp4)$",options:.regularExpression) != nil,
-              let version = item["version"] as? Int, version > (installed[id]?["version"] as? Int ?? 0),
-              let url = URL(string:"https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/themes/"+path) else {
+    private func download(_ id:String,_ item:Item,preview:Bool) {
+        guard valid(id), id != "pond", let kind = item["kind"] as? String,
+              ["rain","pink","video"].contains(kind), !preview || kind == "video",
+              let path = item["path"] as? String, let sha = item["sha"] as? String,
+              sha.range(of:#"^[a-f0-9]{64}\z"#,options:.regularExpression) != nil,
+              let version = item["version"] as? Int, version > (installed[id]?["version"] as? Int ?? 0) else {
             state("插件信息不完整"); return
         }
-        busy = true
-        view.evaluateJavaScript("libraryProgress('正在下载壁纸资源…')")
-        let task = URLSession.shared.downloadTask(with:url) { file,response,error in
+        if !preview { busy = true }
+        let done: (URL?)->Void = { [weak self] file in
+            guard let self else { return }
+            if preview {
+                if file != nil { self.media.previews.insert(sha) }
+                self.view.evaluateJavaScript("wallpaperPreview('\(sha)',\(file != nil))")
+                return
+            }
+            guard let file else {
+                self.busy = false
+                self.state("下载中断或校验失败，请重试。可用进度已保留。")
+                return
+            }
             let stage = self.root.appendingPathComponent("."+UUID().uuidString)
             do {
-                guard let file, let http = response as? HTTPURLResponse, http.statusCode == 200,
-                      http.url?.host == url.host, let bytes = try? Data(contentsOf:file,options:.mappedIfSafe),
-                      bytes.count <= 128*1024*1024, SHA256.hash(data:bytes).map({String(format:"%02x",$0)}).joined() == item["sha"] as? String else { throw URLError(.badServerResponse) }
                 try self.fm.createDirectory(at:stage,withIntermediateDirectories:true)
                 let entry = kind == "video" ? "tianchi.html" : "rain-window.html"
                 let media = kind == "video" ? "tianchi.mp4" : kind == "pink" ? "pink-window.jpg" : "window.jpg"
@@ -158,23 +166,30 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                     }
                 }
                 try JSONSerialization.data(withJSONObject:item).write(to:stage.appendingPathComponent("plugin.json"))
-                DispatchQueue.main.async {
-                    self.busy = false
-                    self.validateAndCommit(id,item,stage)
-                }
+                self.validateAndCommit(id,item,stage)
             } catch {
                 try? self.fm.removeItem(at:stage)
-                DispatchQueue.main.async { self.busy = false; self.state("下载或校验失败，原版本已保留。请检查网络后重试。") }
+                self.busy = false
+                self.state("无法保存壁纸，请检查磁盘空间")
             }
         }
-        progress = task.progress.observe(\.fractionCompleted, options: [.new]) { [weak self] p,_ in
-            let percent = max(0,min(100,Int(p.fractionCompleted * 100)))
+        if pending[sha] != nil {
+            pending[sha]?.append(done)
+            return
+        }
+        pending[sha] = [done]
+        let folder = root.appendingPathComponent(".downloads")
+        let transfer = WallpaperDownload(folder:folder,path:path,sha:sha,progress:{ [weak self] bytes,total,speed in
             DispatchQueue.main.async {
-                guard self?.busy == true else { return }
-                self?.view.evaluateJavaScript("libraryProgress('正在下载 · \(percent)%')")
+                self?.view.evaluateJavaScript("wallpaperProgress('\(sha)',\(bytes),\(total),\(speed))")
             }
-        }
-        task.resume()
+        },finish:{ [weak self] file in
+            DispatchQueue.main.async {
+                let handlers = self?.pending.removeValue(forKey:sha) ?? []
+                for handler in handlers { handler(file) }
+            }
+        })
+        transfer.start()
     }
     func flush(_ done:@escaping(Bool)->Void) {
         guard app.mounted && app.theme == .pond else { done(true);return }
@@ -202,6 +217,10 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                 if self.fm.fileExists(atPath:dest.path) { _ = try self.fm.replaceItemAt(dest,withItemAt:stage) }
                 else { try self.fm.moveItem(at:stage,to:dest) }
                 self.installed[id] = item
+                if let sha = item["sha"] as? String {
+                    self.media.previews.remove(sha)
+                    try? self.fm.removeItem(at:self.root.appendingPathComponent(".downloads/"+sha+".mp4"))
+                }
                 if self.active == id { self.apply(id) } else { self.state("壁纸已下载，可以应用到桌面") }
             } catch { self.state("无法保存壁纸，请检查磁盘空间") }
         }

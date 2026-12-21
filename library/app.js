@@ -5,6 +5,7 @@ const icons=['M3 10h18L18 4H6z M5 11v9h14v-9 M10 20v-6h4v6','M3 5h18v14H3z M3 17
 const raw='https://raw.githubusercontent.com/qshanx/wildflower-desktop/main/'
 let directoryStatus='正在检查壁纸更新…'
 let s,tab=0,filter='全部',busy='',remote=[],timer,hover
+let transfer='',transferText=''
 const search=document.querySelector('input[type=search]')
 function send(action,item={},value=null){
  const msg={action,item,value}
@@ -27,7 +28,8 @@ const nav=pages.map((title,i)=>{
 })
 const category=t=>({pond:'互动养成',rain:'雨景',pink:'雨景',video:'自然视频'})[t.kind]
 const installed=t=>s.installed[t.id]>0
-const upgrade=t=>installed(t)&&s.installed[t.id]<t.version
+const upgrade=t=>installed(t)&&s.installed[t.id]<t.version&&
+ !(t.originalSha&&s.local.some(x=>x.id===t.id&&x.sha===t.originalSha))
 function catalog(){
  const map=new Map(s.local.map(t=>[t.id,t]))
  for(const t of [...s.catalog,...remote])if((map.get(t.id)?.version||0)<t.version)map.set(t.id,t)
@@ -39,6 +41,8 @@ function catalog(){
 function status(text){$('state').textContent=text}
 function working(action,t,value){
  if(busy)return
+ transfer=action==='download'?t.sha:''
+ transferText=transfer?'正在连接下载源…':''
  busy=t.id||action;render();send(action,t,value)
 }
 function action(t){
@@ -67,7 +71,14 @@ function media(t,mini){
   const local=macVideo(t)
   const online=local?[...s.catalog,...remote].find(x=>x.id===t.id&&x.kind==='video'&&x.sha===t.sha):t
   const fallback=online&&raw+'themes/'+online.path
-  if(local){
+  if(!installed(t)&&s.sharedDownloads&&t.sha){
+   el.poster=coverURL(t)
+   el.dataset.cache=t.sha
+   if(s.catalog.some(x=>x.id===t.id&&x.sha===t.sha&&x.preview))el.src=t.id+'-preview.mp4'
+   $('buffer').hidden=false
+   $('buffer').textContent='正在加载预览，下载时会复用已加载的内容…'
+   send('preview',t)
+  }else if(local){
    el.poster=coverURL(t)
    el.src=mediaRoot(t)+'tianchi.mp4'
   }else if(installed(t)&&!window.webkit?.messageHandlers?.library){
@@ -75,7 +86,8 @@ function media(t,mini){
   }else el.src=fallback
   el.playbackRate=s.speeds[t.id]||1
   el.onerror=()=>{
-   if(fallback&&el.src!==fallback){el.src=fallback;return}
+   if(el.dataset.cache&&el.src.endsWith('-preview.mp4'))return
+   if(!el.dataset.cache&&fallback&&el.src!==fallback){el.src=fallback;return}
    el.remove()
    if(!mini)$('screen').append(node('p',fallback?'视频预览暂不可用，请检查网络。':'无法读取本地视频，请检查壁纸文件。'))
   }
@@ -89,6 +101,7 @@ function media(t,mini){
 function view(t){
  if(busy)return
  stopHover()
+ $('buffer').hidden=true
  const controls=$('actions')
  controls.replaceChildren(node('b',t.name))
  if(t.kind==='video'){
@@ -107,7 +120,47 @@ function view(t){
  controls.append(button('关闭',()=>$('viewer').close(),'outline'),action(t))
  $('screen').replaceChildren(media(t,false));$('viewer').showModal()
 }
-$('viewer').onclose=()=>$('screen').replaceChildren()
+$('viewer').onclose=()=>{if(!$('viewer').open)$('screen').replaceChildren()}
+function pendingVideo(sha){
+ const video=$('screen').querySelector('video')
+ return $('viewer').open&&video?.dataset.cache===sha?video:null
+}
+window.wallpaperPreview=(sha,ready)=>{
+ const video=pendingVideo(sha)
+ if(!video)return
+ if(!ready){
+  $('buffer').textContent='高清资源加载中断，点「下载」可重试。'
+  return
+ }
+ $('buffer').hidden=true
+ const position=video.currentTime,rate=video.playbackRate,paused=video.paused
+ video.addEventListener('loadedmetadata',()=>{
+  if(position>0)video.currentTime=Math.min(position,video.duration)
+  video.playbackRate=rate
+  if(paused&&position>0)video.pause()
+ },{once:true})
+ video.src=window.webkit?.messageHandlers?.library?'wallpaper-media://preview/'+sha+'.mp4':
+  'https://media.wildflower.local/.downloads/'+sha+'.mp4'
+}
+window.wallpaperProgress=(sha,received,total,speed)=>{
+ const video=pendingVideo(sha)
+ if(!video&&transfer!==sha)return
+ const percent=total>0?Math.min(100,Math.floor(received*100/total))+'%':(received/1e6).toFixed(1)+' MB'
+ const parts=[percent]
+ if(speed>0){
+  parts.push(speed>=1e6?(speed/1e6).toFixed(1)+' MB/s':Math.max(1,Math.round(speed/1000))+' KB/s')
+  if(total>received){
+   const seconds=Math.ceil((total-received)/speed)
+   parts.push('约剩 '+(seconds>=60?Math.floor(seconds/60)+' 分 ':'')+seconds%60+' 秒')
+  }
+ }
+ const text=total>0&&received>=total?'正在校验文件…':parts.join(' · ')
+ if(video)$('buffer').textContent='加载高清资源 · '+text
+ if(transfer===sha){
+  transferText='正在下载 · '+text
+  window.libraryProgress(transferText,percent)
+ }
+}
 function card(t){
  const el=node('article'),cover=button('',()=>view(t),'cover')
  el.dataset.id=t.id
@@ -150,7 +203,7 @@ function render(){
  document.querySelector('h1').textContent=pages[tab]
  search.hidden=tab>2;$('refresh').hidden=tab===3
  $('stop').hidden=!s.active
- status(s.message||(s.active?'正在使用 · '+all.find(t=>t.id===s.active)?.name:'选择壁纸预览，喜欢就应用到桌面。'))
+ status(transferText||s.message||(s.active?'正在使用 · '+all.find(t=>t.id===s.active)?.name:'选择壁纸预览，喜欢就应用到桌面。'))
  if(tab===3){
   const box=node('div',null,'box'),row=node('div',null,'row')
   row.append(node('h2','窗外 '+s.version))
@@ -193,11 +246,11 @@ async function refresh(){
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stopHover();$('viewer').close()}
 })
-window.libraryState=state=>{const first=!s;s=state;busy='';render();if(first)refresh()}
-window.libraryProgress=text=>{
+window.libraryState=state=>{const first=!s;s=state;busy='';transfer='';transferText='';render();if(first)refresh()}
+window.libraryProgress=(text,short=text)=>{
  status(text)
  const target=[...document.querySelectorAll('article')].find(el=>el.dataset.id===busy)
- if(target)target.querySelector('small').textContent=text
+ if(target)target.querySelector('small').textContent=short
 }
 search.oninput=render;$('stop').onclick=()=>working('stop',{});$('refresh').onclick=refresh
 send('ready')

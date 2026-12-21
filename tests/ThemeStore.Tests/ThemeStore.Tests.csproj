@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/windows/ThemeStore.cs" Link="ThemeStore.cs" />
+    <Compile Include="../../src/windows/WallpaperDownload.cs" Link="WallpaperDownload.cs" />
   </ItemGroup>
 </Project>

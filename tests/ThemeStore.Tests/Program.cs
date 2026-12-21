@@ -7,6 +7,7 @@ using WildflowerDesktop;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("wallpaper resume, fallback, shared preview and integrity", WallpaperDownloadTests.Run),
     ("a fresh install keeps the bundled garden when the feed is older or identical", async () =>
     {
         using var fixture = new Fixture { Version = "0.1.1", BadHash = true };

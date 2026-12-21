@@ -196,7 +196,8 @@ internal sealed partial class ManagerForm
         try
         {
             File.Copy(Path.Combine(folder,file),Path.Combine(stage,file));
-            if (video) File.Copy(Path.Combine(folder,"tianchi.jpg"),Path.Combine(stage,"tianchi.jpg"));
+            var cover = Path.Combine(StorePath,id+"-cover.jpg");
+            if (video && File.Exists(cover)) File.Copy(cover,Path.Combine(stage,"tianchi.jpg"));
             await File.WriteAllBytesAsync(Path.Combine(stage,video ? "tianchi.mp4":kind == WallpaperTheme.PinkRain ? "pink-window.jpg":"window.jpg"),bytes);
             File.WriteAllText(Path.Combine(stage,"plugin.json"),item.GetRawText());
             using (var check = new DesktopHost(false,false,false))
@@ -205,7 +206,19 @@ internal sealed partial class ManagerForm
                 check.Close();
             }
             if (Directory.Exists(dest)) Directory.Move(dest,backup);
-            try { Directory.Move(stage,dest); }
+            try
+            {
+                // The WebView2 media process can briefly retain the file after its window closes.
+                for (var attempt = 0; ; attempt++)
+                {
+                    try { Directory.Move(stage,dest); break; }
+                    catch (IOException ex) when (video && attempt < 5 &&
+                        ex.HResult is unchecked((int)0x80070005) or unchecked((int)0x80070020))
+                    {
+                        await Task.Delay(80 << attempt);
+                    }
+                }
+            }
             catch { if (Directory.Exists(backup)) Directory.Move(backup,dest); throw; }
             plugins[id] = item;
             if (Directory.Exists(backup)) Directory.Delete(backup,true);

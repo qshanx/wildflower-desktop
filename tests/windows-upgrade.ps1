@@ -114,6 +114,25 @@ for($i=0;$i -lt 20;$i++){
 if($cards -lt 3){throw 'new library missing'}
 if(!(buttons '壁纸商店') -or !(buttons '自动更新')){throw 'missing new sidebar'}
 note 'Automatic install and relaunch confirmed'
+
+# The clean Windows profile has only the built-in themes. Exercise the first
+# downloadable card from the updated catalog before returning to the garden.
+$store=Join-Path (Split-Path $app) 'library'
+$catalog=Get-Content "$store/catalog.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$wall=$catalog | Where-Object { $_.id -notin @('pond','rain','pink','tianchi') } | Select-Object -First 1
+if($wall.kind -eq 'video'){
+ $installed=Join-Path "$dir/Wallpapers" $wall.id
+ if(Test-Path $installed){throw 'Expected a new wallpaper download'}
+ click '下载' 0
+ for($i=0;$i -lt 60;$i++){
+  sleep 2
+  if((Test-Path "$installed/plugin.json") -and @(buttons '应用到桌面').Count -gt $cards){break}
+ }
+ if($i -eq 60){throw "Wallpaper download failed: $($wall.id)"}
+ if((Get-FileHash "$installed/tianchi.mp4").Hash -ne $wall.sha){throw 'Unexpected video content'}
+ if((Get-FileHash "$installed/tianchi.jpg").Hash -ne (Get-FileHash "$store/$($wall.id)-cover.jpg").Hash){throw 'Unexpected video cover'}
+ note "Downloaded and verified $($wall.id) from the updated store"
+}
 click '应用到桌面' 0
 sleep 9
 verifySave upgraded

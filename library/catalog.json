@@ -1,5 +1,6 @@
 [
  {"id":"pond","name":"池塘花园","kind":"pond","description":"打开木篮，种下自己的花园","version":1},
+ {"id":"moonrise","name":"海上升明月","kind":"video","description":"月光洒在大海上，随波浪聚散","version":1,"path":"moonrise/sea.mp4","sha":"5bd30b32caf5d3416806c9f086823a8428997140e468e0d9f0d0eef407e099a2"},
  {"id":"pink","name":"粉暮窗台","kind":"pink","description":"在薄雾上画画，看粉色晚霞","version":1,"path":"rain-window/pink-window.jpg","sha":"e0f43b27ed87d5f3e6c96024a18f2eaba44248c946755479affa7e8a6b273f4f"},
  {"id":"tianchi","name":"天池晨风","kind":"video","description":"云雾掠过山脊，湖面泛起微光","version":1,"path":"tianchi/tianchi.mp4","sha":"62afbd35a6820deab97192b62201fb3b477148f03f419497a567880bdf8a207e"},
  {"id":"tianchi-winter","name":"冬天的天池","kind":"video","description":"薄雾飘过雪峰，晨光在蓝冰上闪烁","version":1,"path":"tianchi-winter/winter.mp4","sha":"8c1813d0204af6b552b765f61a94eba61ad9f56591afce0a0cde08346d14c354"},

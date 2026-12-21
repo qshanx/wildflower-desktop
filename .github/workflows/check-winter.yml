@@ -24,8 +24,9 @@ jobs:
       - shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $revision='a4de7fc6b53abd855d829c47af69e18765e0512e'
+          $revision='ed2245ca07e6be12ee3c3c9bb7abf6369154e9c6'
           $file='src/windows/Library.cs'
+          (Get-Content src/windows/ManagerForm.cs -Raw).Replace("new Size(1080, 730)","new Size(720, 460)") | Set-Content src/windows/ManagerForm.cs
           $src=(Get-Content $file -Raw).Replace('wildflower-desktop/main/themes/',"wildflower-desktop/$revision/themes/")
           $tracer=@'
           if (request.GetProperty("action").GetString() == "qa")
@@ -75,7 +76,7 @@ jobs:
           bash scripts/build-mac.sh "$PWD/artifacts/qa/Winter.app" local.wildflower.winter.smoke
           export TC_TEST="$RUNNER_TEMP/media"
           mkdir "$TC_TEST"
-          python3 artifacts/qa/verify-mac.py a4de7fc6b53abd855d829c47af69e18765e0512e
+          python3 artifacts/qa/verify-mac.py ed2245ca07e6be12ee3c3c9bb7abf6369154e9c6
           artifacts/qa/Probe.app/Contents/MacOS/Meadow | tee observations.log
           grep -Fx PASS observations.log
           cmp themes/tianchi/tianchi.mp4 "$TC_TEST/tianchi/tianchi.mp4"

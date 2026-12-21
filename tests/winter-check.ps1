@@ -5,14 +5,22 @@ if(Test-Path $dir){throw "Expected a clean profile"}
 . "$PSScriptRoot\x64-ui.ps1"
 New-Item -ItemType Directory $dir | Out-Null
 Set-Content "$dir\settings.json" '{"AutomaticUpdates":false,"DesktopApplied":false}' -Encoding UTF8
+(New-Object -ComObject Shell.Application).MinimizeAll()
+for($n=0;$n -lt 5;$n++){
+   [void][W]::SetCursorPos(414,405)
+   Start-Sleep 1
+   if([W]::Info() -match 'SysListView32'){break}
+   Write-Host "cover process=$([W]::Identify())"
+}
 $proc=Start-Process "$pwd\stage\WildflowerDesktop.exe" '--diagnostics' -PassThru
 $report="$dir\checks.txt"
 $received=0
+$since=0
 $seen=@()
 $active=''
 $loaded=$false
 $previous=-1
-for($i=0;$i -lt 180;$i++) {
+for($i=0;$i -lt 110;$i++) {
  Start-Sleep 1
  if ($proc.HasExited) {throw 'unexpected exit'}
  if(!(Test-Path $report)){continue}
@@ -30,7 +38,9 @@ for($i=0;$i -lt 180;$i++) {
    if ($msg -match '^ACTIVE (.+)'){
      $active=$Matches[1];
      if($active -match '^tianchi'){
+       $since=$i
        (New-Object -ComObject Shell.Application).MinimizeAll()
+       [void][W]::SetCursorPos(386,329)
        [void][W]::ShowWindow((Get-Process WildflowerDesktop).MainWindowHandle,6)
      }
      $previous=-1;$loaded=$false
@@ -47,6 +57,10 @@ for($i=0;$i -lt 180;$i++) {
  if($active -notmatch '^tianchi' -or $loaded -or !(Test-Path "$dir\diagnostics.json")){continue}
  $d=Get-Content "$dir\diagnostics.json" -Raw | ConvertFrom-Json
  Write-Host "SAMPLE $active desktop=$($d.desktop) paused=$($d.paused) frames=$($d.page.frameCount) time=$($d.page.clock) motionReduced=$($d.page.reduced) hidden=$($d.page.hidden) red=$($d.page.red)"
+ if($d.paused -and $i-$since -lt 7){
+   Write-Host "cover process=$([W]::Identify())"
+ }
+ if($i-$since -ge 6){ [void][W]::ShowWindow((Get-Process WildflowerDesktop).MainWindowHandle,9) }
  if(!$d.desktop -or !$d.ready -or !$d.page.clock -or $d.paused -or $d.page.paused){continue}
  if(($active -eq 'tianchi-winter') -ne ($d.page.red -gt 100)){continue}
  if($previous -ge 0 -and $d.page.clock -gt $previous+.2) {

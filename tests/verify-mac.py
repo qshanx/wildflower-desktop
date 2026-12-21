@@ -26,6 +26,7 @@ sw=sw.replace('        switch action {','''        switch action {
                 for delay in [0.7, 3.4, 6.8] {
                     DispatchQueue.main.asyncAfter(deadline:.now()+delay) {
                         if desktopWeb !== self.app.web { return }
+                        if delay == 3.4 { self.app.updateVisibility(self.app.desktop) }
                         let js = """
                         (()=>{
                           const d=window.meadowDiagnostics?.(), v=document.querySelector('video');
@@ -33,7 +34,7 @@ sw=sw.replace('        switch action {','''        switch action {
                           const c=document.createElement('canvas').getContext('2d');
                           let red='private';
                           try{c.drawImage(v,100,600,1,1,0,0,1,1);red=c.getImageData(0,0,1,1).data[0]}catch{}
-                          return ['movie',v.currentTime.toFixed(2),d.frameCount,d.paused,v.videoWidth,v.videoHeight,red].join(' ')
+                          return ['movie',v.currentTime.toFixed(2),d.frameCount,d.paused,v.videoWidth,v.videoHeight,document.hidden,typeof visible==="undefined"?"unknown":visible,matchMedia("(prefers-reduced-motion: reduce)").matches,red].join(' ')
                         })()
                         """
                         desktopWeb.evaluateJavaScript(js){ x,_ in print("SAMPLE",self.active,self.app.mounted,self.app.desktop.occlusionState.contains(.visible),x ?? "nil");fflush(stdout) }
@@ -42,7 +43,7 @@ sw=sw.replace('        switch action {','''        switch action {
             }
             if value == "PASS" { NSApp.terminate(nil) }
             return''')
-sw=sw.replace('window.makeKeyAndOrderFront(nil)','window.orderFrontRegardless()').replace('NSApp.activate(ignoringOtherApps:true)','').replace('self.window.orderOut(nil); self.view.evaluateJavaScript','self.window.orderFrontRegardless(); self.view.evaluateJavaScript')
+sw=sw.replace('self.window.orderOut(nil); self.view.evaluateJavaScript','self.window.orderOut(nil); DispatchQueue.main.asyncAfter(deadline:.now()+1.5){ self.show() }; self.view.evaluateJavaScript')
 sw=sw.replace('width:1080,height:730','width:804,height:557')
 sw=sw.replace('next.removeFromSuperview()', 'if value as? Bool != true {print("FAILED validation",id);fflush(stdout)};next.removeFromSuperview()')
 sw=sw.replace('            let stage = self.root', '''            if let error {print("network", (error as NSError).code)}

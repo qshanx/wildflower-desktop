@@ -26,6 +26,9 @@ aside button:hover:not(.on){background:var(--line);color:var(--ink)}
 #downloadUpdate[hidden]{display:none}
 .auto-update{display:flex;align-items:center;gap:8px;font-size:13px;min-height:32px;padding:0 9px;cursor:pointer;white-space:nowrap}
 #autoUpdate{width:15px;height:15px;margin:0;padding:0;accent-color:var(--a)}
+#buffer{padding:10px 15px 0;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+#state{font-variant-numeric:tabular-nums}
+.body .row:last-child small{overflow-wrap:anywhere}
 @media(max-width:840px){#settings{gap:5px;padding:0 5px}}
 @media(max-width:610px){.side-foot{margin:0;padding:2px 5px;border:0}.side-foot{display:flex;align-items:center;flex:none}}
 #grid:not(:empty)+#tips{margin-top:14px}

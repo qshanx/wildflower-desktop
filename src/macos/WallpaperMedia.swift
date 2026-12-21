@@ -1,9 +1,10 @@
 import WebKit
 
-// Only the library web view can request the two media files of an installed video.
+// Only the library web view can read installed videos and verified previews.
 final class WallpaperMedia: NSObject, WKURLSchemeHandler {
     let root: URL
     var videoIDs = Set<String>()
+    var previews = Set<String>()
 
     init(root: URL) { self.root = root }
 
@@ -20,12 +21,15 @@ final class WallpaperMedia: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 
     func read(_ request: URLRequest) throws -> (HTTPURLResponse, Data) {
-        guard let url = request.url, let id = url.host, videoIDs.contains(id),
-              url.path == "/tianchi.mp4" || url.path == "/tianchi.jpg" else {
-            throw URLError(.fileDoesNotExist)
-        }
-        let video = url.path == "/tianchi.mp4"
-        let file = root.appendingPathComponent(id).appendingPathComponent(video ? "tianchi.mp4" : "tianchi.jpg")
+        guard let url = request.url, let id = url.host else { throw URLError(.badURL) }
+        let video = url.path != "/tianchi.jpg"
+        let file: URL
+        let sha = url.deletingPathExtension().lastPathComponent
+        if id == "preview", previews.contains(sha), url.path == "/"+sha+".mp4" {
+            file = root.appendingPathComponent(".downloads").appendingPathComponent(sha+".mp4")
+        } else if videoIDs.contains(id), url.path == "/tianchi.mp4" || url.path == "/tianchi.jpg" {
+            file = root.appendingPathComponent(id).appendingPathComponent(video ? "tianchi.mp4" : "tianchi.jpg")
+        } else { throw URLError(.fileDoesNotExist) }
         let fd = open(file.path, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw URLError(.cannotOpenFile) }
         let handle = FileHandle(fileDescriptor:fd,closeOnDealloc:true)

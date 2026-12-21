@@ -11,15 +11,16 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
     unowned let app: Meadow
     private let window = NSWindow(contentRect: NSRect(x:0,y:0,width:1080,height:730),
         styleMask:[.titled,.closable,.resizable,.miniaturizable], backing:.buffered,defer:false)
-    private let view: WKWebView = {
+    private lazy var media = WallpaperMedia(root:root)
+    private(set) lazy var view: WKWebView = {
         let configuration = WKWebViewConfiguration()
         configuration.mediaTypesRequiringUserActionForPlayback = .audio
         configuration.websiteDataStore = .nonPersistent()
+        configuration.setURLSchemeHandler(media,forURLScheme:"wallpaper-media")
         return WKWebView(frame:.zero,configuration:configuration)
     }()
-    private let resources = Bundle.main.resourceURL!
-    private let root = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
-        .appendingPathComponent(Bundle.main.bundleIdentifier!).appendingPathComponent("Wallpapers")
+    private let resources: URL
+    private let root: URL
     private let fm = FileManager.default
     private let prefs = UserDefaults.standard
     private var catalog: [Item] = []
@@ -30,8 +31,16 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
     private var favorites: [String] { get { prefs.stringArray(forKey:"favorites") ?? [] } set { prefs.set(newValue,forKey:"favorites") } }
     private var speeds: [String:Double] { get { prefs.dictionary(forKey:"speeds") as? [String:Double] ?? [:] } set { prefs.set(newValue,forKey:"speeds") } }
 
-    init(_ app: Meadow) {
+    convenience init(_ app: Meadow) {
+        let support = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
+        let root = support.appendingPathComponent(Bundle.main.bundleIdentifier!).appendingPathComponent("Wallpapers")
+        self.init(app,resources:Bundle.main.resourceURL!,root:root)
+    }
+
+    init(_ app: Meadow, resources: URL, root: URL) {
         self.app = app
+        self.resources = resources
+        self.root = root
         super.init()
         window.title = "窗外 · 壁纸库"
         window.isReleasedWhenClosed = false
@@ -70,6 +79,7 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
     }
     private func valid(_ id:String) -> Bool { id.range(of:"^[a-z][a-z0-9-]{0,39}$",options:.regularExpression) != nil }
     func state(_ message:String = "") {
+        media.videoIDs = Set(installed.filter { $0.value["kind"] as? String == "video" }.keys)
         let base = ["pond","pink","rain"]
         var versions = Dictionary(uniqueKeysWithValues:base.map{($0,1)})
         for (id,item) in installed { versions[id] = item["version"] as? Int }
@@ -103,19 +113,6 @@ final class Library: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSW
                 speeds[id] = value
                 if id == active { app.web.evaluateJavaScript("document.querySelector('video').playbackRate=\(value)") }
             }
-        case "media" where valid(id) && installed[id]?["kind"] as? String == "video":
-            let url = root.appendingPathComponent(id).appendingPathComponent("tianchi.mp4")
-            DispatchQueue.global(qos:.userInitiated).async {
-                if let data = try? Data(contentsOf:url,options:.mappedIfSafe), data.count <= 24000000 {
-                    let encoded = data.base64EncodedString()
-                    DispatchQueue.main.async {
-                        self.view.evaluateJavaScript("localVideo('\(id)','data:video/mp4;base64,\(encoded)')")
-                    }
-                } else {
-                    DispatchQueue.main.async { self.view.evaluateJavaScript("localVideo('\(id)',null)") }
-                }
-            }
-            return
         case "apply" where valid(id): apply(id); return
         case "remove" where valid(id) && active != id && installed[id] != nil:
             do { try fm.removeItem(at:root.appendingPathComponent(id)); installed[id] = nil }

@@ -51,9 +51,12 @@ function action(t){
  return b
 }
 function stopHover(){clearTimeout(timer);hover?.remove();hover=null}
-function localVideo(id,url){
- const player=$('screen').querySelector('video')
- if(player?.dataset.id===id)player.src=url||player.dataset.fallback
+const macVideo=t=>t.kind==='video'&&window.webkit?.messageHandlers?.library&&s.local.some(x=>x.id===t.id&&x.kind==='video')
+const mediaRoot=t=>'wallpaper-media://'+t.id+'/'
+function coverURL(t){
+ if(s.catalog.some(item=>item.id===t.id))return t.id+'-cover.jpg'
+ if(macVideo(t))return mediaRoot(t)+'tianchi.jpg'
+ return raw+'library/'+t.id+'-cover.jpg'
 }
 function media(t,mini){
  const video=t.kind==='video'
@@ -61,16 +64,20 @@ function media(t,mini){
  if(video){
   el.muted=true;el.loop=true;el.autoplay=true;el.playsInline=true;el.controls=!mini
   el.dataset.id=t.id
-  el.dataset.fallback=raw+'themes/'+t.path
-  if(installed(t)&&(!mini||!window.webkit?.messageHandlers?.library)){
-   if(window.webkit?.messageHandlers?.library)send('media',t)
-   else el.src=(s.local.some(x=>x.id===t.id)?'https://media.wildflower.local/'+t.id+'/':'https://builtin.wildflower.local/')+'tianchi.mp4'
-  }else el.src=el.dataset.fallback
+  const local=macVideo(t)
+  const online=local?[...s.catalog,...remote].find(x=>x.id===t.id&&x.kind==='video'&&x.sha===t.sha):t
+  const fallback=online&&raw+'themes/'+online.path
+  if(local){
+   el.poster=coverURL(t)
+   el.src=mediaRoot(t)+'tianchi.mp4'
+  }else if(installed(t)&&!window.webkit?.messageHandlers?.library){
+   el.src=(s.local.some(x=>x.id===t.id)?'https://media.wildflower.local/'+t.id+'/':'https://builtin.wildflower.local/')+'tianchi.mp4'
+  }else el.src=fallback
   el.playbackRate=s.speeds[t.id]||1
   el.onerror=()=>{
-   if(el.src!==el.dataset.fallback){el.src=el.dataset.fallback;return}
+   if(fallback&&el.src!==fallback){el.src=fallback;return}
    el.remove()
-   if(!mini)$('screen').append(node('p','视频预览暂不可用，请检查网络。'))
+   if(!mini)$('screen').append(node('p',fallback?'视频预览暂不可用，请检查网络。':'无法读取本地视频，请检查壁纸文件。'))
   }
  }else{
   el.sandbox='allow-scripts allow-same-origin'
@@ -105,7 +112,12 @@ function card(t){
  const el=node('article'),cover=button('',()=>view(t),'cover')
  el.dataset.id=t.id
  const img=node('img');img.alt=t.name;img.loading='lazy'
- img.src=s.catalog.some(item=>item.id===t.id)?t.id+'-cover.jpg':raw+'library/'+t.id+'-cover.jpg'
+ img.src=coverURL(t)
+ if(macVideo(t))img.onerror=()=>{
+  img.onerror=null
+  if(remote.some(x=>x.id===t.id))img.src=raw+'library/'+t.id+'-cover.jpg'
+  else img.replaceWith(node('b',t.name))
+ }
  cover.append(img,node('span',category(t)))
  cover.onmouseenter=()=>{
   stopHover()

@@ -51,7 +51,7 @@ if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then
     -c 'Add :SUScheduledCheckInterval integer 21600' "$plist"
 fi
 compile_mac() {
-  xcrun swiftc -swift-version 5 -O -module-cache-path "${TMPDIR:-/tmp}/meadow-swift-cache" -framework AppKit -framework WebKit ${swift_flags[@]+"${swift_flags[@]}"} "$root/src/macos/Meadow.swift" "$root/src/macos/Library.swift" "$@"
+  xcrun swiftc -swift-version 5 -O -module-cache-path "${TMPDIR:-/tmp}/meadow-swift-cache" -framework AppKit -framework WebKit ${swift_flags[@]+"${swift_flags[@]}"} "$root/src/macos/Meadow.swift" "$root/src/macos/Library.swift" "$root/src/macos/WallpaperMedia.swift" "$@"
 }
 exe="$app/Contents/MacOS/Meadow"
 if [[ -n "${WILDFLOWER_SPARKLE_DIR:-}" ]]; then

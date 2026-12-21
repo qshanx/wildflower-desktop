@@ -462,6 +462,7 @@ extension Meadow: SPUUpdaterDelegate {
 }
 #endif
 
+#if !LIBRARY_TEST
 @main
 struct Launch {
 static func main() {
@@ -472,3 +473,4 @@ static func main() {
     withExtendedLifetime(delegate) { app.run() }
 }
 }
+#endif

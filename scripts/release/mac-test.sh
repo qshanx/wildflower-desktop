@@ -17,3 +17,5 @@ mv test.delta "mac/WildflowerDesktop-mac-free-$V-$BUILD-from-$OLD.delta"
 export MEADOW_CAPTURE="$RUNNER_TEMP/garden.png"
 before/窗外.app/Contents/MacOS/Meadow --smoke | grep 'WebKit passed'
 restored.app/Contents/MacOS/Meadow --restore | grep 'WebKit passed'
+xcrun swiftc -swift-version 5 -D LIBRARY_TEST src/macos/{Meadow,Library,WallpaperMedia}.swift tests/MacLocalMedia.swift -o "$RUNNER_TEMP/check-media"
+"$RUNNER_TEMP/check-media" restored.app/Contents/Resources

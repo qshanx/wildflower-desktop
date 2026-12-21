@@ -92,3 +92,46 @@ test('library preview leaves the garden alone and accepts only supported media',
     assert.match(await page.locator('article').innerText(),/雨夜窗台/);
   }finally{await browser.close()}
 });
+
+test('offline Mac videos stay local on errors and removal leaves the Windows route intact',async()=>{
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage();
+    const requests=[];
+    await page.route('https://raw.githubusercontent.com/**',route=>{
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    await page.route('https://media.wildflower.local/**',route=>route.abort());
+    await page.addInitScript(()=>{
+      const item={id:'offline-test',name:'Offline',description:'',kind:'video',version:1,path:'offline-test/test.mp4'};
+      const state={catalog:[],local:[item],base:[],installed:{[item.id]:1},favorites:[],speeds:{}};
+      window.webkit={messageHandlers:{library:{postMessage({action}){
+        if(action==='ready')window.libraryState(state);
+        if(action==='remove')window.libraryState({...state,local:[],installed:{}});
+      }}}};
+      window.windowsPreview=()=>{
+        delete window.webkit;
+        window.chrome??={};window.chrome.webview={postMessage(){}};
+        window.libraryState(state);
+      };
+    });
+    await page.goto(new URL('../library/index.html',import.meta.url).href);
+    const preview=()=>page.evaluate(()=>{
+      const cover=document.querySelector('.cover');
+      cover.click();
+      const v=document.querySelector('#screen video');
+      const result=[v.src,v.poster];
+      v.dispatchEvent(new Event('error'));
+      return [...result,v.isConnected];
+    });
+    assert.deepEqual(await preview(),['wallpaper-media://offline-test/tianchi.mp4','wallpaper-media://offline-test/tianchi.jpg',false]);
+    assert.match(await page.locator('#screen').textContent(),/无法读取本地视频/);
+    await page.getByText('移除下载').click();
+    await page.getByRole('button',{name:'移除',exact:true}).click();
+    await page.locator('article').waitFor({state:'detached'});
+    assert.equal(requests.some(url=>url.includes('offline-test')),false);
+    await page.evaluate(()=>window.windowsPreview());
+    assert.deepEqual(await preview(),['https://media.wildflower.local/offline-test/tianchi.mp4','',true]);
+  }finally{await browser.close()}
+});
